@@ -46,6 +46,28 @@ helper; import shared code from `@buildproveship/test-management`, TDM `dev-fixt
 a lint rule, test or guard to go green, and give every disable comment a reason; READMEs describe today's code.
 The check command is `npm run check`; it runs `npm run check:guardrails`, which `pr.yml` enforces on every PR.
 
+## Defects we don't create
+
+These come from the 191 defects found in the 18 Nov 2026 cross-repo review. The full list and the smell → fix table are in
+[skills/buildproveship-code-quality/SKILL.md](skills/buildproveship-code-quality/SKILL.md).
+
+- No legacy or compatibility code without a named consumer.
+- Search npm, the SDK, the framework or the CLI before writing a helper.
+- Import shared code from `@buildproveship/test-management`, `@buildproveship/config`, `@buildproveship/ui-web` or `@buildproveship/tokens`; never copy it.
+- Depend on published `^` versions of internal packages only; no `file:`, git or tarball dependencies.
+- Never hand-write a parser, validator or canonical-JSON helper that the spec, a library or generated code already provides.
+- Never weaken a lint rule, test, threshold or guard to go green; every disable comment and allow-list entry carries a reason.
+- Every new or changed piece of logic ships with tests that fail if the guard is removed.
+- No dead code, unused exports or duplicate blocks above the duplication limit.
+- Keep READMEs and docs describing today's code only.
+- Use synthetic data; never commit credentials or secrets.
+- Fix a defect at its root and add the cheapest guard that fails the whole class next time.
+
+## Merging
+
+- Never merge with a red or missing `ci / ci` check (the shared `pr.yml` run).
+- The owner's local `merge-guard.sh` is the merge gate (GitHub Free cannot enforce required checks).
+
 ## Local hooks and CI
 
 - Husky runs the shared hooks from `@buildproveship/config` (`releaseready-hooks`): pre-commit (lint-staged, gitleaks), commit-msg (Jira key) and pre-push (never `main`, rebased, type-check, affected tests). Never use `--no-verify` or `HUSKY=0`.
