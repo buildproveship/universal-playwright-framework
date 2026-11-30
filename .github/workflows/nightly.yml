@@ -1,11 +1,11 @@
 # Heavy suites. Owner decision of 18 Nov 2026 (docs/decisions.md): the suites that launch a browser or a local server (npm run test:browser: Playwright, Cucumber browser profiles, browser login and isolation tests, the readiness tests) run on demand and weekly (Sunday),
 # not on every pull request (the light set is in pr.yml). To keep Actions spend minimal (org budget $10/month) a scheduled
 # run is skipped when main has no new commit since the last successful run.
+# End-to-end tests run only by hand (owner rule, 30 Nov 2026, RRDPLAT-177): during a testing cycle or for an E2E ticket, with
+# "Run workflow". Never per pull request, on main or on a schedule: this workflow had a weekly cron until then.
 name: Browser suites
 on:
   workflow_dispatch:
-  schedule:
-    - cron: "0 18 * * 0" # Sunday 18:00 UTC, Monday 02:00 Hong Kong time
 permissions:
   actions: read
   contents: read
