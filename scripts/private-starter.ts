@@ -60,7 +60,9 @@ interface LockMetadata {
   packages: Record<string, unknown>;
 }
 /** Repository tooling that the starter does not use and that lives in an authenticated registry. */
-const REPOSITORY_ONLY_DEV_DEPENDENCIES = new Set(["@buildproveship/config"]);
+const REPOSITORY_ONLY_DEV_DEPENDENCIES = new Set([
+  "@pamirascent/code-governance",
+]);
 
 /** Where Node would find `name` when required from the package installed at `from` ("" is the root). */
 function lockLocation(

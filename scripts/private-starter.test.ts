@@ -494,9 +494,9 @@ test("the starter built from this repository's lock needs nothing from GitHub Pa
   const lock = JSON.parse(
     readFileSync(path.join(root, "package-lock.json"), "utf8"),
   ) as { packages: Record<string, { resolved?: string } | undefined> };
-  assert.ok("@buildproveship/config" in manifest.devDependencies);
+  assert.ok("@pamirascent/code-governance" in manifest.devDependencies);
   const graph = starterDependencyGraph(manifest, lock.packages);
-  assert.equal("@buildproveship/config" in graph.devDependencies, false);
+  assert.equal("@pamirascent/code-governance" in graph.devDependencies, false);
   for (const name of [
     ...Object.keys(manifest.dependencies),
     "typescript",

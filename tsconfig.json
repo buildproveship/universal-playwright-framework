@@ -1,5 +1,5 @@
 {
-  "extends": "@buildproveship/config/tsconfig.json",
+  "extends": "@pamirascent/code-governance/tsconfig.json",
   "compilerOptions": {
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "module": "commonjs",

@@ -41,7 +41,7 @@ Copilot, local models and the product's Bedrock agents.
 
 Follow `skills/buildproveship-code-quality/SKILL.md` before writing code and before saying a change is done: no legacy
 or compatibility code without a named consumer; search npm, the SDK, the framework or the CLI before writing a
-helper; import shared code from `@buildproveship/test-management`, TDM `dev-fixtures`, `@buildproveship/config`,
+helper; import shared code from `@buildproveship/test-management`, TDM `dev-fixtures`, `@pamirascent/code-governance`,
 `@buildproveship/ui-web` or `@buildproveship/tokens`, never copy it; depend on published `^` versions only; never weaken
 a lint rule, test or guard to go green, and give every disable comment a reason; READMEs describe today's code.
 The check command is `npm run check`; it runs `npm run check:guardrails`, which `pr.yml` enforces on every PR.
@@ -53,7 +53,7 @@ These come from the 191 defects found in the 18 Nov 2026 cross-repo review. The 
 
 - No legacy or compatibility code without a named consumer.
 - Search npm, the SDK, the framework or the CLI before writing a helper.
-- Import shared code from `@buildproveship/test-management`, `@buildproveship/config`, `@buildproveship/ui-web` or `@buildproveship/tokens`; never copy it.
+- Import shared code from `@buildproveship/test-management`, `@pamirascent/code-governance`, `@buildproveship/ui-web` or `@buildproveship/tokens`; never copy it.
 - Depend on published `^` versions of internal packages only; no `file:`, git or tarball dependencies.
 - Never hand-write a parser, validator or canonical-JSON helper that the spec, a library or generated code already provides.
 - Never weaken a lint rule, test, threshold or guard to go green; every disable comment and allow-list entry carries a reason.
@@ -70,9 +70,9 @@ These come from the 191 defects found in the 18 Nov 2026 cross-repo review. The 
 
 ## Local hooks and CI
 
-- Husky runs the shared hooks from `@buildproveship/config` (`releaseready-hooks`): pre-commit (lint-staged, gitleaks), commit-msg (Jira key) and pre-push (never `main`, rebased, type-check, affected tests). Never use `--no-verify` or `HUSKY=0`.
+- Husky runs the shared hooks from `@pamirascent/code-governance` (`buildproveship-hooks`): pre-commit (lint-staged, gitleaks), commit-msg (Jira key) and pre-push (never `main`, rebased, type-check, affected tests). Never use `--no-verify` or `HUSKY=0`.
 - `npm install` installs the hooks through the `prepare` script.
-- CI is one required check, `ci`, from the reusable workflow in `releaseready/config`; it runs `npm run build && npm run typecheck && npm run lint && npm run format:check && npm run check:guardrails && npm run test:unit`. Run the same command locally before you push.
+- CI is one required check, `ci`, from the reusable workflow in `pamirascent/code-governance`; it runs `npm run build && npm run typecheck && npm run lint && npm run format:check && npm run check:guardrails && npm run test:unit`. Run the same command locally before you push.
 - This repo is public, so its workflows run on GitHub-hosted `ubuntu-24.04` (a public repo never uses the self-hosted runner).
 
 ## Delivery rules

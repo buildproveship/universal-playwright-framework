@@ -1,0 +1,62 @@
+{
+  "$schema": "./node_modules/@pamirascent/code-governance/guardrails/config.schema.json",
+  "allow": [
+    {
+      "rule": "copied-schema-primitive",
+      "path": "src/schema/reference.ts",
+      "max": 1,
+      "reason": "universal-playwright-framework does not depend on test-management; this is the one reference definition, imported by every module in this repo"
+    },
+    {
+      "rule": "copied-canonical-digest",
+      "path": "src/validation/reuse-readiness-shared.ts",
+      "max": 1,
+      "reason": "the readiness module group may import only node:crypto, ./scenario-selector and its own files (asserted by reuse-readiness.test.ts), so it keeps a 10-line key-sorting canonicalizer instead of a package"
+    },
+    {
+      "rule": "tsconfig-copies-base",
+      "path": "starter/templates/common/tsconfig.json",
+      "reason": "this template is shipped to consumers who do not have the private code-governance package installed, so it cannot extend it and must stay self-contained"
+    },
+    {
+      "rule": "tsconfig-copies-base",
+      "path": "starter/tsconfig.json",
+      "reason": "it extends the self-contained starter template tsconfig, which cannot extend the private code-governance package (consumers do not have it)"
+    },
+    {
+      "rule": "eslint-many-projects",
+      "path": "eslint.config.mts",
+      "reason": "the Cucumber build, tools, readiness tests and private starter templates each compile with different tsconfig options and cannot share one program yet; merging them is tracked as a follow-up"
+    }
+  ],
+  "contractPaths": [
+    {
+      "path": "src/adapter/v1.ts",
+      "reason": "published export ./adapter/v1 in package.json; consumers import this path"
+    },
+    {
+      "path": "src/adapter/imported-v1.ts",
+      "reason": "implements the published adapter/v1 import contract; renaming it breaks the exported subpath mapping"
+    },
+    {
+      "path": "src/runtime-login/v1.ts",
+      "reason": "published export ./runtime-login/v1 in package.json; consumers import this path"
+    },
+    {
+      "path": "src/test-data-restore/v1.ts",
+      "reason": "published export for the test-data-restore v1 contract in package.json; consumers import this path"
+    },
+    {
+      "path": "fixtures/adapter/v1-compatible.json",
+      "reason": "contract fixture for the published adapter v1 schema, asserted by adapter-contract tests"
+    },
+    {
+      "path": "fixtures/adapter/v1-rejected.json",
+      "reason": "contract fixture for the published adapter v1 schema, asserted by adapter-contract tests"
+    },
+    {
+      "path": "docs/private-starter-v1.md",
+      "reason": "documents the owner-approved private starter v1 bytes (RRDWEB-34); the version is the contract name"
+    }
+  ]
+}
