@@ -19,7 +19,7 @@ import { test } from "node:test";
 
 const root = path.resolve(__dirname, "../../..");
 
-test("the package is built in prepack, has no prepare hook, and no dependency has an install script", () => {
+test("the package is built in prepack, has only the git-hooks prepare script, and no dependency has an install script", () => {
   const manifest = JSON.parse(
     readFileSync(path.join(root, "package.json"), "utf8"),
   ) as {
@@ -37,7 +37,8 @@ test("the package is built in prepack, has no prepare hook, and no dependency ha
   // #86: the build moved from `prepare` to `prepack`. `prepare` would also run on
   // every consumer git-install and `npm ci`, which the release workflow does not need.
   assert.equal(manifest.scripts.prepack, "npm run build");
-  assert.equal(manifest.scripts.prepare, undefined);
+  // `prepare` only installs the git hooks (buildproveship-hooks); it must never build the package.
+  assert.equal(manifest.scripts.prepare, "buildproveship-hooks install");
   assert.equal(manifest.dependencies["@playwright/test"], "1.65.1");
   assert.equal(
     lock.packages["node_modules/@playwright/test"].version,

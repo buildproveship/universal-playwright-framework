@@ -1,12 +1,12 @@
-// ESLint flat config. The rule set comes from the shared @buildproveship/config package; local additions carry
+// ESLint flat config. The rule set comes from the shared @pamirascent/code-governance package; local additions carry
 // their reason. TypeScript (`.mts`) rather than JavaScript because this repository forbids authored JavaScript
 // (scripts/check-typescript-source-policy.ts); ESLint loads it through jiti.
-import { releaseready } from "@buildproveship/config/eslint";
+import { buildproveship } from "@pamirascent/code-governance/eslint";
 import playwright from "eslint-plugin-playwright";
 import { defineConfig } from "eslint/config";
 
 export default defineConfig(
-  releaseready({
+  buildproveship({
     tsconfigRootDir: import.meta.dirname,
     // The project service only finds files named tsconfig.json; the Cucumber build, the readiness tests, the
     // private starter templates and this config each have their own program.
@@ -42,7 +42,10 @@ export default defineConfig(
     // The private starter templates are the owner-approved v1 bytes (RRDWEB-34).
     // Style-only changes to them need a new approval, so this layout rule waits.
     files: ["starter/templates/**/*.spec.ts"],
-    rules: { "playwright/consistent-spacing-between-blocks": "off" },
+    rules: {
+      // Layout-only rule; the approved template bytes (RRDWEB-34) must not change without a new approval.
+      "playwright/consistent-spacing-between-blocks": "off",
+    },
   },
   // The same owner-approved template bytes (RRDWEB-34) predate the strict rule set. Each finding below is
   // style or typing only, not behaviour, so it waits for the next template approval instead of an edit
@@ -65,6 +68,9 @@ export default defineConfig(
   },
   {
     files: ["starter/templates/demo/pages/demo-page.ts"],
-    rules: { "@typescript-eslint/no-useless-constructor": "off" },
+    rules: {
+      // Constructor in the approved template (RRDWEB-34); style only, not behaviour.
+      "@typescript-eslint/no-useless-constructor": "off",
+    },
   },
 );
