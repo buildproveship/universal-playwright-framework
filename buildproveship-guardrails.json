@@ -27,6 +27,13 @@
       "rule": "eslint-many-projects",
       "path": "eslint.config.mts",
       "reason": "the Cucumber build, tools, readiness tests and private starter templates each compile with different tsconfig options and cannot share one program yet; merging them is tracked as a follow-up"
+    },
+    {
+      "rule": "duplicated-long-literal",
+      "path": "src/reporting/index.ts",
+      "match": "Screenshots, logs, and traces",
+      "max": 1,
+      "reason": "the same text is pinned as a z.literal in src/adapter/v2.ts, which is covered by REVIEWED_IMPLEMENTATION_REVISION; sharing it edits review-pinned source and needs a new human review and re-pin"
     }
   ],
   "contractPaths": [

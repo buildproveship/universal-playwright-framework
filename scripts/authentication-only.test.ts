@@ -12,7 +12,7 @@ import {
 } from "../src/execution/runtime-login-browser";
 import { createAuthenticationOnlyPolicy } from "../src/customer-login/authentication-only";
 import { withLoopbackServer } from "./fixtures/loopback-server";
-import type { Page } from "@playwright/test";
+import type { BrowserContext, Page, Request, Route } from "@playwright/test";
 
 async function fixture(
   run: (url: string, hits: string[]) => Promise<void>,
@@ -42,18 +42,45 @@ async function fixture(
 }
 
 /** Opens the sign-in page under a fresh authentication-only policy that guards every request. */
-async function openGuarded(page: Page, url: string) {
+async function guardPage(page: Page, url: string) {
   const policy = createAuthenticationOnlyPolicy(page, url);
   await guardLoginRequests(page.context(), new URL(url).origin, url, policy);
+  return policy;
+}
+
+async function openGuarded(page: Page, url: string) {
+  const policy = await guardPage(page, url);
   await page.goto(url);
+  return policy;
+}
+
+/** Remembers the handler the guard registers on the context so a test can drive it directly. */
+function captureRouteHandler(context: BrowserContext) {
+  const register = context.route.bind(context);
+  let handle: Parameters<typeof context.route>[1] | undefined;
+  context.route = async (matcher, handler, options) => {
+    handle = handler;
+    return register(matcher, handler, options);
+  };
+  return {
+    async invoke(route: Route, request: Request): Promise<void> {
+      assert.ok(handle);
+      await handle(route, request);
+    },
+  };
+}
+
+/** Opens the guarded sign-in page and arms the one allowed submission. */
+async function openArmed(page: Page, url: string) {
+  const policy = await openGuarded(page, url);
+  await policy.armSubmission();
   return policy;
 }
 
 test("Given an explicit authentication policy, only one login POST then one me GET reach the destination", async () => {
   await fixture(async (url, hits) => {
     await withFreshLoginPage(async (page) => {
-      const policy = await openGuarded(page, url);
-      await policy.armSubmission();
+      const policy = await openArmed(page, url);
       await page.evaluate(async () => {
         await fetch("/auth/login", {
           method: "POST",
@@ -98,8 +125,7 @@ for (const activity of [
     await fixture(async (url, hits) => {
       await assert.rejects(
         withFreshLoginPage(async (page) => {
-          const policy = await openGuarded(page, url);
-          await policy.armSubmission();
+          const policy = await openArmed(page, url);
           await page.evaluate(async (activity) => {
             const send = (path: string, method = "GET") =>
               fetch(path, {
@@ -177,8 +203,7 @@ for (const status of [302, 401, 428, 500]) {
     await fixture(async (url, hits) => {
       await assert.rejects(
         withFreshLoginPage(async (page) => {
-          const policy = await openGuarded(page, url);
-          await policy.armSubmission();
+          const policy = await openArmed(page, url);
           await page.evaluate(async () => {
             await fetch("/auth/login", {
               method: "POST",
@@ -269,8 +294,7 @@ for (const pending of ["delayed", "never-settles", "cancelled"]) {
               }
               await handler(route, request);
             });
-          const policy = createAuthenticationOnlyPolicy(page, url);
-          await guardLoginRequests(context, new URL(url).origin, url, policy);
+          const policy = await guardPage(page, url);
           await page.goto(url);
           await policy.armSubmission();
           await page.evaluate(async () => {
@@ -304,8 +328,7 @@ test("Given me requires email verification, abort its 428 response and never fol
     async (url, hits) => {
       await assert.rejects(
         withFreshLoginPage(async (page) => {
-          const policy = await openGuarded(page, url);
-          await policy.armSubmission();
+          const policy = await openArmed(page, url);
           await page.evaluate(async () => {
             await fetch("/auth/login", {
               method: "POST",
@@ -330,8 +353,7 @@ test("Given off-origin activity before sign-in, the failed policy never transmit
     fixture(async (url, hits) => {
       await assert.rejects(
         withFreshLoginPage(async (page) => {
-          const policy = await openGuarded(page, url);
-          await policy.armSubmission();
+          await openArmed(page, url);
           await page.evaluate(async (external) => {
             await fetch(external).catch(() => undefined);
             await fetch("/auth/login", {
@@ -376,8 +398,7 @@ test("Given forbidden activity races an admitted mode check, the pending login P
               await handler(route, request);
               if (request.url() === external) forbiddenSettled();
             });
-          const policy = createAuthenticationOnlyPolicy(page, url);
-          await guardLoginRequests(context, new URL(url).origin, url, policy);
+          const policy = await guardPage(page, url);
           await page.goto(url);
           await policy.armSubmission();
           await page.evaluate(async (external) => {
@@ -420,8 +441,7 @@ test("Given the five exact declared resources, abort each before transport and s
             };
           await handler(route, request);
         });
-      const policy = createAuthenticationOnlyPolicy(page, url);
-      await guardLoginRequests(context, new URL(url).origin, url, policy);
+      const policy = await guardPage(page, url);
       await page.goto(url);
       await page.evaluate(async (resources) => {
         for (const resource of resources)
@@ -480,16 +500,9 @@ for (const variant of [
       await assert.rejects(
         withFreshLoginPage(async (page) => {
           const context = page.context();
-          const register = context.route.bind(context);
-          let handle: Parameters<typeof context.route>[1] | undefined;
-          context.route = async (matcher, handler, options) => {
-            handle = handler;
-            return register(matcher, handler, options);
-          };
-          const policy = createAuthenticationOnlyPolicy(page, url);
-          await guardLoginRequests(context, new URL(url).origin, url, policy);
+          const captured = captureRouteHandler(context);
+          const policy = await guardPage(page, url);
           if (variant !== "before-document") await page.goto(url);
-          assert.ok(handle);
           const resource = DECLARED_BLOCKED_RESOURCES[0];
           const request = fake<import("@playwright/test").Request>({
             url: () =>
@@ -513,8 +526,8 @@ for (const variant of [
               return Promise.reject(new Error("Unexpected external transport"));
             },
           });
-          await handle(route, request);
-          if (variant === "excess") await handle(route, request);
+          await captured.invoke(route, request);
+          if (variant === "excess") await captured.invoke(route, request);
           assert.equal(
             policy.snapshot().knownBlockedResources.total,
             variant === "excess" ? 1 : 0,
@@ -547,12 +560,7 @@ test("Given a known denial starts after asynchronous admission, do not dispatch 
     await assert.rejects(
       withFreshLoginPage(async (page) => {
         const context = page.context();
-        const register = context.route.bind(context);
-        let handle: Parameters<typeof context.route>[1] | undefined;
-        context.route = async (matcher, handler, options) => {
-          handle = handler;
-          return register(matcher, handler, options);
-        };
+        const captured = captureRouteHandler(context);
         const policy = createAuthenticationOnlyPolicy(page, url);
         let release: () => void = () => undefined;
         const blocked = new Promise<void>((resolve) => {
@@ -567,7 +575,6 @@ test("Given a known denial starts after asynchronous admission, do not dispatch 
         policy.allow = async (request) => {
           const admitted = await allow(request);
           if (request.method() === "POST") {
-            assert.ok(handle);
             const resource = DECLARED_BLOCKED_RESOURCES[0];
             const deniedRequest = fake<import("@playwright/test").Request>({
               url: () => resource.url,
@@ -583,7 +590,9 @@ test("Given a known denial starts after asynchronous admission, do not dispatch 
               },
               fetch: () => Promise.reject(new Error("Forbidden transport")),
             });
-            denial = Promise.resolve(handle(deniedRoute, deniedRequest));
+            denial = Promise.resolve(
+              captured.invoke(deniedRoute, deniedRequest),
+            );
             await denialEntered;
           }
           return admitted;
