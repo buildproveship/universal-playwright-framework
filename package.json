@@ -1,6 +1,6 @@
 {
   "name": "@buildproveship/playwright-framework",
-  "version": "3.0.0",
+  "version": "3.1.0",
   "description": "Reviewed Cucumber + Playwright execution adapters, runtime login and input preparation for BuildProveShip",
   "exports": {
     ".": {

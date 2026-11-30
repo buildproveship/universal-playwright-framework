@@ -136,7 +136,8 @@ When(
     if (!this.page) throw new Error("Owned browser page is unavailable");
     await this.page
       .getByRole("button", {
-        name: "Already have an account? Sign in",
+        name: resolveOwnedLocalLabels(this.payload?.ownedLocalLabels)
+          .signInReturn,
         exact: true,
       })
       .click();

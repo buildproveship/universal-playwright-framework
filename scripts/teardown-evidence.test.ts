@@ -838,6 +838,6 @@ test("v2 registration-navigation evidence retains its exact strict contract", ()
     createHash("sha256")
       .update(JSON.stringify(ownedLocalResultJsonSchema))
       .digest("hex"),
-    "41db72dd275f4db0b578dd59105e0f8e3c31c6438a06bdd411338e92daa0b4df",
+    "7f14a2460a77b79604ab2adeb27ddcc47d28172a48ffe299785df8529818d61e",
   );
 });

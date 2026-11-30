@@ -139,7 +139,7 @@ async function syntheticTarget(broken = false, renamed = false) {
     requests++;
     response.setHeader("content-type", "text/html");
     response.end(
-      `<!doctype html><h1>${renamed ? "Welcome back" : "Sign in to ReleaseReady"}</h1><button onclick="showRegistration()">${renamed ? "New here? Create an account" : "New here? Create your ReleaseReady account"}</button><script>function showRegistration(){document.body.innerHTML='<h1>${broken ? "Wrong screen" : renamed ? "Your next release starts here." : "Create your account"}</h1><button onclick=location.reload()>Already have an account? Sign in</button>'}</script>`,
+      `<!doctype html><h1>${renamed ? "Welcome back" : "Sign in to ReleaseReady"}</h1><button onclick="showRegistration()">${renamed ? "New here? Create an account" : "New here? Create your ReleaseReady account"}</button><script>function showRegistration(){document.body.innerHTML='<h1>${broken ? "Wrong screen" : renamed ? "Your next release starts here." : "Create your account"}</h1><button onclick=location.reload()>${renamed ? "Sign in" : "Already have an account? Sign in"}</button>'}</script>`,
     );
   });
   const url = await listenOnLoopback(server);
@@ -242,6 +242,7 @@ test("Given a target with renamed sign-in copy, labels passed in the request mak
     registerButton: "New here? Create an account",
     registerHeading: "Your next release starts here.",
     signInHeading: "Welcome back",
+    signInReturn: "Sign in",
   };
   const target = await syntheticTarget(false, true);
   try {
