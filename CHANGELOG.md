@@ -1,5 +1,17 @@
 # Changelog
 
+## 3.1.0 - 2026-12-01
+
+### Added
+
+- RRDSCRUM-925: the owned-local labels take `signInReturn`, the accessible name of the control on the registration page that returns to sign in. BuildProveShip removed its second "Already have an account? Sign in" link (the Sign in | Create account switch is the only way back), so it passes `signInReturn: "Sign in"`. Omitted, it keeps the 2.0.0 wording, so existing callers are unaffected.
+- Guard: `shared-steps-no-product-copy.test.ts` also covers the default return copy, which was hard-coded in the shared steps until now.
+
+### Changed
+
+- The v2 result contract digest in `teardown-evidence.test.ts` changes: the echoed `target.labels` gains the optional `signInReturn`.
+- `REVIEWED_IMPLEMENTATION_REVISION`, `IMPORTED_IMPLEMENTATION_REVISION` and the adapter fixtures are recalculated for the changed step and label files. Test review status remains Not Reviewed.
+
 ## 3.0.0 - 2026-11-23
 
 ### Breaking

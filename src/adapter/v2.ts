@@ -35,6 +35,7 @@ const labelsSchema = z
     registerButton: labelSchema,
     registerHeading: labelSchema,
     signInHeading: labelSchema,
+    signInReturn: labelSchema,
   })
   .partial()
   .strict()

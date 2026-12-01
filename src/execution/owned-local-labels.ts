@@ -10,6 +10,8 @@ export interface OwnedLocalLabels {
   readonly registerHeading: string;
   /** Accessible name of the sign-in page heading. */
   readonly signInHeading: string;
+  /** Accessible name of the control on the registration page that returns to sign in. */
+  readonly signInReturn: string;
 }
 
 /** The 2.0.0 wording, kept so callers that pass no labels behave as before. */
@@ -17,6 +19,7 @@ export const DEFAULT_OWNED_LOCAL_LABELS: OwnedLocalLabels = {
   registerButton: "New here? Create your ReleaseReady account",
   registerHeading: "Create your account",
   signInHeading: "Sign in to ReleaseReady",
+  signInReturn: "Already have an account? Sign in",
 };
 
 export const OWNED_LOCAL_LABEL_MAX_LENGTH = 200;

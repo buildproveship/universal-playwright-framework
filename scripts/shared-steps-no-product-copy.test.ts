@@ -46,6 +46,7 @@ test("Given the shared steps, the default sign-in copy lives only in the default
       DEFAULT_OWNED_LOCAL_LABELS.registerButton,
       DEFAULT_OWNED_LOCAL_LABELS.registerHeading,
       DEFAULT_OWNED_LOCAL_LABELS.signInHeading,
+      DEFAULT_OWNED_LOCAL_LABELS.signInReturn,
     ];
     for (const copy of defaults) {
       assert.ok(
