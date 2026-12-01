@@ -37,7 +37,7 @@
     "build": "npm run build:cucumber",
     "build:cucumber": "tsc --project tsconfig.cucumber.json",
     "typecheck": "tsc -p tsconfig.cucumber.json --noEmit && tsc -p tests/readiness/tsconfig.json && tsc -p starter/tsconfig.json && tsc -p tsconfig.tools.json",
-    "check": "npm run build && npm run typecheck && npm run lint && npm run format:check && npm run check:guardrails",
+    "check": "npm run build && npm run typecheck && npm run lint && npm run format:check && npm run check:guardrails && npm run test:unit",
     "check:guardrails": "buildproveship-guardrails",
     "test": "npm run check && npm run check:review-pins && npm run test:unit && npm run test:browser",
     "test:unit": "npm run build:cucumber && node --test --test-concurrency=1 dist/cucumber/scripts/data-references.test.js dist/cucumber/scripts/reference-only-preparation.test.js dist/cucumber/scripts/runtime-login-ordering.test.js dist/cucumber/scripts/shared-helpers.test.js dist/cucumber/scripts/runtime-login-cleanup.test.js dist/cucumber/scripts/windows-taskkill.test.js dist/cucumber/scripts/teardown-evidence.test.js dist/cucumber/scripts/guarded-route.test.js dist/cucumber/scripts/paused-work-clock.test.js dist/cucumber/scripts/feature-validation.test.js dist/cucumber/scripts/agentic-rehearsal.test.js dist/cucumber/scripts/reuse-readiness.test.js dist/cucumber/scripts/reuse-readiness-candidates.test.js dist/cucumber/scripts/reuse-readiness-reports.test.js dist/cucumber/scripts/private-starter.test.js dist/cucumber/scripts/fake-playwright.test.js dist/cucumber/scripts/shared-steps-no-product-copy.test.js dist/cucumber/scripts/npm-scope.test.js dist/cucumber/scripts/test-data-restore.test.js dist/cucumber/scripts/install-policy.test.js dist/cucumber/scripts/npm-pack-metadata.test.js dist/cucumber/scripts/runtime-login-cleanup-deadline.test.js && cucumber-js --profile input-preparation && cucumber-js --profile reporting && npm run test:typescript-source-policy",
@@ -92,7 +92,7 @@
     "url": "git+https://github.com/buildproveship/universal-playwright-framework.git"
   },
   "devDependencies": {
-    "@pamirascent/code-governance": "^11.0.0",
+    "@pamirascent/code-governance": "^14.2.0",
     "@types/node": "^22.20.5",
     "eslint": "10.13.0",
     "eslint-plugin-playwright": "^2.12.2",

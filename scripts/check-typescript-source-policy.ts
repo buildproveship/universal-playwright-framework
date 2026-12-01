@@ -22,6 +22,12 @@ const GENERATED_OR_VENDOR_ROOT_DIRECTORIES = new Set([
   "vendors",
 ]);
 
+/**
+ * Files synced byte-for-byte from @pamirascent/code-governance by `buildproveship-guardrails sync` (its
+ * `skill-drift` rule keeps them identical); they are authored there, not here. Claude Code runs the hook as JavaScript.
+ */
+const SYNCED_FROM_CODE_GOVERNANCE = new Set([".claude/hooks/no-bypass.js"]);
+
 export function findAuthoredJavaScriptPaths(
   filePaths: readonly string[],
 ): string[] {
@@ -32,7 +38,10 @@ export function findAuthoredJavaScriptPaths(
       const fileName = segments.at(-1) ?? "";
       const extension = path.posix.extname(fileName).toLowerCase();
 
-      if (!JAVASCRIPT_EXTENSIONS.has(extension)) {
+      if (
+        !JAVASCRIPT_EXTENSIONS.has(extension) ||
+        SYNCED_FROM_CODE_GOVERNANCE.has(filePath)
+      ) {
         return false;
       }
 
