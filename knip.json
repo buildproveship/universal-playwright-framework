@@ -1,6 +1,7 @@
 {
   "$schema": "https://unpkg.com/knip@5/schema.json",
   "entry": [
+    ".claude/hooks/*.js",
     "src/index.ts",
     "src/adapter/{v1,v2,imported-v1}.ts",
     "src/runtime-login/v1.ts",
