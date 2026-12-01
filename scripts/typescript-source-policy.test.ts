@@ -56,6 +56,17 @@ describe("TypeScript source policy", () => {
     );
   });
 
+  it("exempts only the exact hook file synced from code-governance", () => {
+    assert.deepEqual(
+      findAuthoredJavaScriptPaths([
+        ".claude/hooks/no-bypass.js",
+        ".claude/hooks/other.js",
+        "src/.claude/hooks/no-bypass.js",
+      ]),
+      [".claude/hooks/other.js", "src/.claude/hooks/no-bypass.js"],
+    );
+  });
+
   it("does not exempt nested source directories just because they resemble generated or vendor output", () => {
     assert.deepEqual(
       findAuthoredJavaScriptPaths([
