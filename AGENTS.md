@@ -44,7 +44,7 @@ or compatibility code without a named consumer; search npm, the SDK, the framewo
 helper; import shared code from `@buildproveship/test-management`, TDM `dev-fixtures`, `@pamirascent/code-governance`,
 `@buildproveship/ui-web` or `@buildproveship/tokens`, never copy it; depend on published `^` versions only; never weaken
 a lint rule, test or guard to go green, and give every disable comment a reason; READMEs describe today's code.
-The check command is `npm run check`; it runs `npm run check:guardrails`, which `pr.yml` enforces on every PR.
+The check command is `npm run check`; it runs `npm run check:guardrails`, and the husky pre-push hook runs it.
 
 ## Defects we don't create
 
@@ -65,7 +65,6 @@ These come from the 191 defects found in the 18 Nov 2026 cross-repo review. The 
 
 ## Merging
 
-- Never merge with a red or missing `ci / ci` check (the shared `pr.yml` run).
 - The owner's local `merge-guard.sh` is the merge gate (GitHub Free cannot enforce required checks).
 
 ## Local hooks and CI
