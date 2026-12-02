@@ -92,7 +92,7 @@
     "url": "git+https://github.com/buildproveship/universal-playwright-framework.git"
   },
   "devDependencies": {
-    "@pamirascent/code-governance": "^14.2.0",
+    "@pamirascent/code-governance": "^14.5.1",
     "@types/node": "^22.20.5",
     "eslint": "10.13.0",
     "eslint-plugin-playwright": "^2.12.2",
