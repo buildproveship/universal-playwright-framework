@@ -4,11 +4,13 @@
 
 ### Breaking
 
-- RRDSCRUM-1106: the Partay login pilot is retired. Removed from `runtime-login/v1` and the root entry: `verifyPartayLogin`, `promptAndVerifyPartayLogin`, `PARTAY_LOGIN_URL`, `partayLoginFailureReport`, `PARTAY_AUTHENTICATION_ONLY_POLICY` and the `PartayLoginOptions`, `PartayLoginResult` and `AuthenticationOnlyBinding` types. `src/customer-login/` (Partay sign-in, authentication-only request policy, declared resources, login inspection) and the deferred private-account-file helper are gone, as are the `verify:partay-login`, `inspect:partay-login`, `test:authentication-only` and `test:login-inspection` scripts and `docs/partay-login.md`. The generic runtime-login inputs (`consumeRuntimeLoginInputs`, `withOperatorLoginInputs`, `InMemoryRuntimeSecretProvider`, `RuntimeLoginFailure`, `validateRuntimeLoginRequest`, `RuntimeLoginBrowserOptions`) are unchanged.
+- RRDSCRUM-1106: the login check no longer carries the name or address of its first customer pilot. Renamed in `runtime-login/v1` and the root entry: `verifyPartayLogin` → `verifyApprovedLogin`, `promptAndVerifyPartayLogin` → `promptAndVerifyApprovedLogin`, `partayLoginFailureReport` → `approvedLoginFailureReport`, `PARTAY_AUTHENTICATION_ONLY_POLICY` → `APPROVED_AUTHENTICATION_ONLY_POLICY` (policy id `partay-authentication-only` → `approved-authentication-only`, revision `v1`), `PartayLoginOptions` → `ApprovedLoginOptions`, `PartayLoginResult` → `ApprovedLoginResult`. `PARTAY_LOGIN_URL` is removed.
+- `verifyApprovedLogin` and `promptAndVerifyApprovedLogin` take a new first argument, `ApprovedLoginTarget` `{ url, brandText }`: the exact sign-in page URL and the exact `#brandLogo` text after sign-in, supplied by the caller's reviewed configuration. An invalid target is refused before any input is resolved.
+- Removed with the pilot's operator tooling: `privateFileAndVerifyPartayLogin` and the deferred private-account-file helper, the login inspection (`src/customer-login/inspection.ts`), the `verify:partay-login`, `inspect:partay-login` and `test:login-inspection` scripts and their tests.
 
 ### Changed
 
-- The runtime-login entry probe checks pending-provider cancellation, expired inputs and root identity through `consumeRuntimeLoginInputs` instead of the Partay consumer; the installed-package gate now expects 8 passing tests. Dated history docs keep their Partay references.
+- `docs/partay-login.md` is now `docs/approved-login.md`; the declared-resource provenance moved to `docs/history/approved-login-declared-resources.json`. Tests use a synthetic `https://owned-login.example.test/` target with brand text "Sample Shop". Dated history docs keep their pilot references.
 
 ## 3.1.0 - 2026-12-01
 

@@ -62,6 +62,7 @@ test(
       for (const file of [
         "src/runtime-login/v1.js",
         "src/runtime-login/v1.d.ts",
+        "src/customer-login/approved-login.js",
         "src/execution/runtime-login-browser.js",
       ]) {
         assert.deepEqual(
@@ -74,13 +75,14 @@ test(
         consumer,
         `import {
       withOperatorLoginInputs, InMemoryRuntimeSecretProvider, RuntimeLoginFailure,
-      consumeRuntimeLoginInputs, validateRuntimeLoginRequest,
-      type PreparedInputDescriptor, type RuntimeLoginRequest,
-      type RuntimeSecretProvider, type RuntimeLoginBrowserOptions,
+      approvedLoginFailureReport, APPROVED_AUTHENTICATION_ONLY_POLICY, validateRuntimeLoginRequest,
+      verifyApprovedLogin, type PreparedInputDescriptor, type RuntimeLoginRequest,
+      type RuntimeSecretProvider, type RuntimeLoginBrowserOptions, type ApprovedLoginTarget,
     } from "@buildproveship/playwright-framework/runtime-login/v1";
     export const values = { withOperatorLoginInputs, InMemoryRuntimeSecretProvider,
-      RuntimeLoginFailure, consumeRuntimeLoginInputs, validateRuntimeLoginRequest };
-    export type Inputs = [PreparedInputDescriptor, RuntimeLoginRequest, RuntimeSecretProvider, RuntimeLoginBrowserOptions];
+      RuntimeLoginFailure, approvedLoginFailureReport, APPROVED_AUTHENTICATION_ONLY_POLICY,
+      validateRuntimeLoginRequest, verifyApprovedLogin };
+    export type Inputs = [ApprovedLoginTarget, PreparedInputDescriptor, RuntimeLoginRequest, RuntimeSecretProvider, RuntimeLoginBrowserOptions];
     `,
       );
       await exec(
@@ -123,7 +125,7 @@ test(
           env: consumerEnvironment,
         },
       );
-      assert.match(result.stdout, /(?:#|ℹ) pass 8/);
+      assert.match(result.stdout, /(?:#|ℹ) pass 10/);
       const revision = await exec("git", ["rev-parse", "HEAD"], { cwd: root });
       process.stdout.write(
         JSON.stringify({
@@ -134,7 +136,7 @@ test(
           shasum: metadata[0].shasum,
           installedCopiesMatch: true,
           consumerTypes: "passed",
-          installedTests: 8,
+          installedTests: 10,
         }) + "\n",
       );
       process.stdout.write(result.stdout);

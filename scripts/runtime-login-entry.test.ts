@@ -1,7 +1,7 @@
 // Test classification: integration
 // Review status: Not Reviewed
 // Evidence: synthetic
-// Scope: Forks cold Node processes running the runtime-entry probe to check the public runtime-login entry's no browser loading, guards, root identity and IPC cancellation; no customer site is signed in to.
+// Scope: Forks cold Node processes running the runtime-entry probe to check the public runtime-login entry's lazy browser loading, guards, load timeout and IPC cancellation; no customer site is signed in to.
 import assert from "node:assert/strict";
 import { fork, spawnSync } from "node:child_process";
 import path from "node:path";
@@ -59,7 +59,7 @@ test(
   },
 );
 
-for (const mode of ["guards", "root"]) {
+for (const mode of ["guards", "load-timeout", "root", "browser"]) {
   test(
     `public runtime-login entry preserves ${mode} behavior`,
     { timeout: 45000 },

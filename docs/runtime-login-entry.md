@@ -4,11 +4,13 @@ Use the supported public entry when initializing a runtime-login worker:
 
 ```ts
 import {
-  consumeRuntimeLoginInputs,
+  verifyApprovedLogin,
   validateRuntimeLoginRequest,
   RuntimeLoginFailure,
+  approvedLoginFailureReport,
   InMemoryRuntimeSecretProvider,
   withOperatorLoginInputs,
+  type ApprovedLoginTarget,
   type PreparedInputDescriptor,
   type RuntimeLoginRequest,
   type RuntimeSecretProvider,
@@ -23,28 +25,38 @@ input, or while an external provider is pending. Existing provider cancellation 
 disposal responsibilities remain with their owners; importing this entry does not
 add a cancellation protocol for a provider that never settles.
 
-4.0.0 (RRDSCRUM-1106) removed the Partay login pilot (`verifyPartayLogin`,
-`promptAndVerifyPartayLogin`, `PARTAY_LOGIN_URL`, `partayLoginFailureReport`,
-`PARTAY_AUTHENTICATION_ONLY_POLICY` and their types). The entry now has no browser
-consumer of its own: a consumer passed to `consumeRuntimeLoginInputs` loads its own
-browser after reviewed input resolution. Terminal credential capture remains disabled.
-No execution permission is granted by importing this module, and no consumer should
-use private deep imports to select it.
+4.0.0 (RRDSCRUM-1106) gave the login check neutral names (`verifyApprovedLogin`,
+`promptAndVerifyApprovedLogin`, `approvedLoginFailureReport`,
+`APPROVED_AUTHENTICATION_ONLY_POLICY` with id `approved-authentication-only`, and the
+`ApprovedLoginOptions`/`ApprovedLoginResult` types; see the CHANGELOG). The sign-in page
+URL and brand text are no longer constants: the caller passes them as an
+`ApprovedLoginTarget`.
+
+Playwright is loaded when the existing browser consumer runs after reviewed input
+resolution. Its loading time counts toward the existing work deadline. A wall-clock
+check prevents launch after synchronous cold loading exhausts that deadline; the
+launcher receives the remaining budget. The original policy, authority checks,
+assertions, timeout classifications and cleanup budget remain in effect. Terminal
+credential capture remains disabled. No execution permission is granted by importing
+this module, and no consumer should use private deep imports to select it.
 
 ## Validation
 
 ```sh
 npm run test:runtime-login-entry
 npm run test:features:regression
+npm run test:authentication-only
 npm run test:owned-local
 npm run test:typescript-source-policy
 ```
 
 The dedicated gate runs isolated cold processes with a module-load guard. It checks
-pending-provider IPC/cancellation, expired inputs, disabled terminal input and root
-export/class identity, all without loading Playwright. It then packs and installs the
-built package outside the source tree, checks declaration consumers, compares installed
-compiled files and repeats the three probes against the installed public export.
+pending-provider IPC/cancellation, invalid/expired inputs, pre-cancelled browser
+consumption, disabled terminal input, root export/class identity, a controlled cold
+load exceeding the work budget, and a real owned loopback login through the existing
+request guard. No customer request is sent. It then packs and installs the built
+package outside the source tree, checks declaration consumers, compares installed
+compiled files and repeats the five probes against the installed public export.
 Five deterministic cleanup-deadline controls also run from source and the installed
 package: on-time success/failure, boundary expiry, and late success/failure before
 timer delivery. Cleanup uses its existing deadline even when promise settlement

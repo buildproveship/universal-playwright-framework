@@ -34,4 +34,16 @@ export type {
   RuntimeSecretScope,
   SecretReference,
 } from "../input-preparation";
+export {
+  verifyApprovedLogin,
+  promptAndVerifyApprovedLogin,
+  approvedLoginFailureReport,
+} from "../customer-login/approved-login";
 export type { RuntimeLoginBrowserOptions } from "../execution/runtime-login-browser";
+export type {
+  ApprovedLoginTarget,
+  ApprovedLoginOptions,
+  ApprovedLoginResult,
+} from "../customer-login/approved-login";
+export { APPROVED_AUTHENTICATION_ONLY_POLICY } from "../customer-login/authentication-only";
+export type { AuthenticationOnlyBinding } from "../customer-login/authentication-only";

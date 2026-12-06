@@ -318,6 +318,11 @@ remains gated through RRDPLAT-12; local test success alone does not complete the
 whole ticket. No customer credentials or live customer login are included in
 these package tests.
 
+The RRDWEB-8 [approved login check](./approved-login.md) uses this boundary
+with a fresh browser context, exact caller-supplied target/logo/overlay assertions, bounded
+execution and cleanup. Its synthetic results do not replace joined customer
+acceptance or independently approved runtime inputs.
+
 ## Reference-only operator fixtures (RRDWEB-6)
 
 A scenario with no fixture values must still supply `values: {}` and an explicit
