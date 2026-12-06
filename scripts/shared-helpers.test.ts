@@ -1,7 +1,7 @@
 // Test classification: integration
 // Review status: Not Reviewed
 // Evidence: synthetic
-// Scope: Shared login-command, loopback-server and reviewed-fixture helpers with synthetic inputs; it does not run a browser or customer journey.
+// Scope: Shared loopback-server and reviewed-fixture helpers with synthetic inputs; it does not run a browser or customer journey.
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -10,81 +10,12 @@ import {
   createOutlineFixtureFields,
   createValidationManifest,
 } from "../fixtures/input-preparation/reviewed-fixtures";
-import { RuntimeLoginFailure } from "../src/input-preparation/runtime-login";
 import { createServer } from "node:http";
 import {
   closeLoopbackServer,
   listenOnLoopback,
   withLoopbackServer,
 } from "./fixtures/loopback-server";
-import { runLoginCommand } from "./login-command";
-import { settle } from "./fixtures/settle";
-
-const signalNames = ["SIGINT", "SIGTERM"] as const;
-
-/** Parses one line of written failure evidence after checking it is an object. */
-function evidence(text: string): Record<string, unknown> {
-  const parsed: unknown = JSON.parse(text);
-  assert.ok(typeof parsed === "object" && parsed !== null);
-  return parsed as Record<string, unknown>;
-}
-
-test("login commands remove only their own signal listeners after success and cancellation", async () => {
-  for (const signalName of [undefined, "SIGINT", "SIGTERM"] as const) {
-    const existing = (): void => undefined;
-    process.on("SIGINT", existing);
-    const before = signalNames.map((name) => process.listeners(name));
-    try {
-      await runLoginCommand((signal) =>
-        settle(() => {
-          assert.equal(signal.aborted, false);
-          if (signalName) process.emit(signalName);
-          assert.equal(signal.aborted, signalName !== undefined);
-        }),
-      );
-      assert.deepEqual(
-        signalNames.map((name) => process.listeners(name)),
-        before,
-      );
-    } finally {
-      process.removeListener("SIGINT", existing);
-    }
-  }
-});
-
-test("login commands preserve safe failure evidence without exposing unknown errors", async (context) => {
-  const before = signalNames.map((name) => process.listeners(name));
-  const exitCode = process.exitCode;
-  const output: string[] = [];
-  context.mock.method(process.stderr, "write", (text: string) => {
-    output.push(text);
-    return true;
-  });
-  try {
-    for (const error of [
-      new Error("SYNTHETIC_PRIVATE_ERROR_CANARY"),
-      new RuntimeLoginFailure(
-        "request-policy",
-        "confirmed",
-        "off-origin",
-        "request-policy",
-      ),
-    ]) {
-      await runLoginCommand(() => Promise.reject(error));
-      assert.equal(process.exitCode, 1);
-      assert.deepEqual(
-        signalNames.map((name) => process.listeners(name)),
-        before,
-      );
-    }
-    assert.ok(!output.join("").includes("CANARY"));
-    assert.equal(evidence(output[0]).failureStage, "unclassified");
-    assert.equal(evidence(output[1]).policyReason, "off-origin");
-    assert.equal(evidence(output[1]).cleanupStatus, "confirmed");
-  } finally {
-    process.exitCode = exitCode;
-  }
-});
 
 test("owned loopback fixtures close on both successful and failing consumers", async () => {
   for (const fail of [false, true]) {

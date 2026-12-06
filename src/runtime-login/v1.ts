@@ -34,16 +34,4 @@ export type {
   RuntimeSecretScope,
   SecretReference,
 } from "../input-preparation";
-export {
-  verifyPartayLogin,
-  promptAndVerifyPartayLogin,
-  PARTAY_LOGIN_URL,
-  partayLoginFailureReport,
-} from "../customer-login/partay";
 export type { RuntimeLoginBrowserOptions } from "../execution/runtime-login-browser";
-export type {
-  PartayLoginOptions,
-  PartayLoginResult,
-} from "../customer-login/partay";
-export { PARTAY_AUTHENTICATION_ONLY_POLICY } from "../customer-login/authentication-only";
-export type { AuthenticationOnlyBinding } from "../customer-login/authentication-only";

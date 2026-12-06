@@ -1,5 +1,15 @@
 # Changelog
 
+## 4.0.0 - 2026-12-06
+
+### Breaking
+
+- RRDSCRUM-1106: the Partay login pilot is retired. Removed from `runtime-login/v1` and the root entry: `verifyPartayLogin`, `promptAndVerifyPartayLogin`, `PARTAY_LOGIN_URL`, `partayLoginFailureReport`, `PARTAY_AUTHENTICATION_ONLY_POLICY` and the `PartayLoginOptions`, `PartayLoginResult` and `AuthenticationOnlyBinding` types. `src/customer-login/` (Partay sign-in, authentication-only request policy, declared resources, login inspection) and the deferred private-account-file helper are gone, as are the `verify:partay-login`, `inspect:partay-login`, `test:authentication-only` and `test:login-inspection` scripts and `docs/partay-login.md`. The generic runtime-login inputs (`consumeRuntimeLoginInputs`, `withOperatorLoginInputs`, `InMemoryRuntimeSecretProvider`, `RuntimeLoginFailure`, `validateRuntimeLoginRequest`, `RuntimeLoginBrowserOptions`) are unchanged.
+
+### Changed
+
+- The runtime-login entry probe checks pending-provider cancellation, expired inputs and root identity through `consumeRuntimeLoginInputs` instead of the Partay consumer; the installed-package gate now expects 8 passing tests. Dated history docs keep their Partay references.
+
 ## 3.1.0 - 2026-12-01
 
 ### Added

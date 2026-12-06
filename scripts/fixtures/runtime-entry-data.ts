@@ -2,8 +2,10 @@ import type {
   PreparedInputDescriptor,
   RuntimeLoginRequest,
 } from "../../src/runtime-login/v1";
-import { PARTAY_LOGIN_URL } from "../../src/runtime-login/v1";
 import { reviewDataReferences } from "../../src/input-preparation/data-references";
+
+/** A synthetic owned origin; nothing is fetched from it. */
+const OWNED_LOGIN_URL = "https://owned-login.example.test/";
 
 export function runtimeEntryFixture() {
   const references = reviewDataReferences(
@@ -26,7 +28,7 @@ export function runtimeEntryFixture() {
   const environment = {
     id: "owned-environment",
     revision: "v1",
-    approvedOrigin: new URL(PARTAY_LOGIN_URL).origin,
+    approvedOrigin: new URL(OWNED_LOGIN_URL).origin,
   };
   const request: RuntimeLoginRequest = {
     scope: {
@@ -41,7 +43,7 @@ export function runtimeEntryFixture() {
   };
   const descriptor: PreparedInputDescriptor = {
     version: 1,
-    environment: { ...environment, initialTargetUrl: PARTAY_LOGIN_URL },
+    environment: { ...environment, initialTargetUrl: OWNED_LOGIN_URL },
     review: {
       sourceRevision: "owned-v1",
       featureRevision: "owned-v1",

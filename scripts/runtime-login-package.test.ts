@@ -62,7 +62,6 @@ test(
       for (const file of [
         "src/runtime-login/v1.js",
         "src/runtime-login/v1.d.ts",
-        "src/customer-login/partay.js",
         "src/execution/runtime-login-browser.js",
       ]) {
         assert.deepEqual(
@@ -75,13 +74,12 @@ test(
         consumer,
         `import {
       withOperatorLoginInputs, InMemoryRuntimeSecretProvider, RuntimeLoginFailure,
-      partayLoginFailureReport, PARTAY_LOGIN_URL, validateRuntimeLoginRequest,
-      verifyPartayLogin, type PreparedInputDescriptor, type RuntimeLoginRequest,
+      consumeRuntimeLoginInputs, validateRuntimeLoginRequest,
+      type PreparedInputDescriptor, type RuntimeLoginRequest,
       type RuntimeSecretProvider, type RuntimeLoginBrowserOptions,
     } from "@buildproveship/playwright-framework/runtime-login/v1";
     export const values = { withOperatorLoginInputs, InMemoryRuntimeSecretProvider,
-      RuntimeLoginFailure, partayLoginFailureReport, PARTAY_LOGIN_URL,
-      validateRuntimeLoginRequest, verifyPartayLogin };
+      RuntimeLoginFailure, consumeRuntimeLoginInputs, validateRuntimeLoginRequest };
     export type Inputs = [PreparedInputDescriptor, RuntimeLoginRequest, RuntimeSecretProvider, RuntimeLoginBrowserOptions];
     `,
       );
@@ -125,7 +123,7 @@ test(
           env: consumerEnvironment,
         },
       );
-      assert.match(result.stdout, /(?:#|ℹ) pass 10/);
+      assert.match(result.stdout, /(?:#|ℹ) pass 8/);
       const revision = await exec("git", ["rev-parse", "HEAD"], { cwd: root });
       process.stdout.write(
         JSON.stringify({
@@ -136,7 +134,7 @@ test(
           shasum: metadata[0].shasum,
           installedCopiesMatch: true,
           consumerTypes: "passed",
-          installedTests: 10,
+          installedTests: 8,
         }) + "\n",
       );
       process.stdout.write(result.stdout);

@@ -1,18 +1,14 @@
 // Test classification: integration
 // Review status: Not Reviewed
 // Evidence: synthetic
-// Scope: Cold-process probe for the public runtime-login entry: lazy browser loading, guards, load timeout and root identity; it does not sign in to a customer site.
-import { closeLoopbackServer, listenOnLoopback } from "./loopback-server";
+// Scope: Cold-process probe for the public runtime-login entry: no browser loading while inputs are consumed, guards and root identity; it does not sign in to any site.
 import assert from "node:assert/strict";
 import { parseArgs } from "node:util";
 import Module, { createRequire } from "node:module";
-import { createServer } from "node:http";
-import type { Browser } from "@playwright/test";
 import type * as RuntimeEntry from "../../src/runtime-login/v1";
 
 const publicRequire = createRequire(__filename);
 const [mode] = parseArgs({ allowPositionals: true }).positionals;
-let delayed = false;
 
 // Each probe starts a cold Node process. No browser modules are preloaded by tests.
 const loader = Module as typeof Module & {
@@ -37,10 +33,6 @@ loader._load = function (request, parent, isMain) {
       browserAllowed,
       `Browser dependency loaded before consumption: ${request}`,
     );
-  }
-  if (mode === "load-timeout" && request === "playwright-core" && !delayed) {
-    delayed = true;
-    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 150);
   }
   return originalLoad.call(this, request, parent, isMain);
 };
@@ -73,8 +65,7 @@ async function main(): Promise<void> {
   if (mode === "pending") {
     let rejectProvider: ((reason: unknown) => void) | undefined;
     let disposed = 0;
-    let launched = 0;
-    const controller = new AbortController();
+    let consumed = 0;
     const provider: RuntimeEntry.RuntimeSecretProvider = {
       resolve: async () =>
         new Promise<string>((_resolve, reject) => {
@@ -88,27 +79,19 @@ async function main(): Promise<void> {
     process.once("message", (message) => {
       assert.equal(message, "cancel");
       noBrowserGraph();
-      controller.abort();
       rejectProvider?.(new api.RuntimeLoginError("runtime-input-unavailable"));
     });
     await assert.rejects(
-      api.verifyPartayLogin(descriptor, request, provider, {
-        signal: controller.signal,
-        launchBrowser: () => {
-          launched += 1;
-          return Promise.reject(new Error("must not launch"));
-        },
+      api.consumeRuntimeLoginInputs(descriptor, request, provider, () => {
+        consumed += 1;
+        return Promise.resolve();
       }),
-      (error) => {
-        assert.ok(error instanceof api.RuntimeLoginFailure);
-        assert.equal(error.failureStage, "input-validation");
-        assert.equal(error.cleanupStatus, "not-acquired");
-        assert.equal(error.failureClassification, "input");
-        return true;
-      },
+      (error) =>
+        error instanceof api.RuntimeLoginError &&
+        error.code === "runtime-input-unavailable",
     );
     assert.equal(disposed, 1);
-    assert.equal(launched, 0);
+    assert.equal(consumed, 0);
     noBrowserGraph();
   } else if (mode === "guards") {
     let consumed = false;
@@ -121,66 +104,21 @@ async function main(): Promise<void> {
         error instanceof api.RuntimeLoginError &&
         error.code === "runtime-input-unavailable",
     );
-    await assert.rejects(
-      api.promptAndVerifyPartayLogin(descriptor, request),
-      (error) =>
-        error instanceof api.RuntimeLoginFailure &&
-        error.cleanupStatus === "not-acquired",
-    );
-    assert.equal(consumed, false);
     const provider = new api.InMemoryRuntimeSecretProvider(request, values);
     await assert.rejects(
-      api.verifyPartayLogin(
+      api.consumeRuntimeLoginInputs(
         descriptor,
         { ...request, expiresAt: Date.now() - 1 },
         provider,
-      ),
-      (error) =>
-        error instanceof api.RuntimeLoginFailure &&
-        error.failureClassification === "input",
-    );
-    noBrowserGraph();
-    const cancelled = new AbortController();
-    cancelled.abort();
-    await assert.rejects(
-      api.verifyPartayLogin(
-        descriptor,
-        request,
-        new api.InMemoryRuntimeSecretProvider(request, values),
-        { signal: cancelled.signal },
-      ),
-      (error) =>
-        error instanceof api.RuntimeLoginFailure &&
-        error.failureClassification === "interrupted" &&
-        error.cleanupStatus === "not-acquired",
-    );
-    noBrowserGraph();
-  } else if (mode === "load-timeout") {
-    browserAllowed = true;
-    let launches = 0;
-    await assert.rejects(
-      api.verifyPartayLogin(
-        descriptor,
-        request,
-        new api.InMemoryRuntimeSecretProvider(request, values),
-        {
-          timeoutMs: 50,
-          launchBrowser: () => {
-            launches += 1;
-            return Promise.reject(
-              new Error("must not launch after import expiry"),
-            );
-          },
+        () => {
+          consumed = true;
+          return Promise.resolve();
         },
       ),
-      (error) =>
-        error instanceof api.RuntimeLoginFailure &&
-        error.failureStage === "browser-startup" &&
-        error.failureClassification === "timed-out" &&
-        error.cleanupStatus === "not-acquired",
+      (error) => error instanceof api.RuntimeLoginError,
     );
-    assert.equal(delayed, true);
-    assert.equal(launches, 0);
+    assert.equal(consumed, false);
+    noBrowserGraph();
   } else if (mode === "root") {
     browserAllowed = true;
     const root = publicRequire(
@@ -202,65 +140,8 @@ async function main(): Promise<void> {
       root.RuntimeLoginFailure as typeof api.RuntimeLoginFailure
     ).fromUnknown(error);
     assert.ok(normalized instanceof api.RuntimeLoginFailure);
-    assert.deepEqual(
-      api.partayLoginFailureReport(normalized),
-      api.partayLoginFailureReport(error),
-    );
-  } else if (mode === "browser") {
-    browserAllowed = true;
-    const server = createServer((_request, response) => {
-      response.setHeader("Content-Type", "text/html");
-      response.end(
-        '<div id="brandLogo">Partay</div><div id="overlay"><input id="username"><input id="password" type="password"><button id="authGo">Sign in</button></div><script>document.querySelector("button").onclick=()=>{document.querySelector("#overlay").style.display="none";}</script>',
-      );
-    });
-    const fixtureUrl = await listenOnLoopback(server);
-    let browser: Browser | undefined;
-    let contextClosed = false;
-    let requests = 0;
-    let launchGraphLoaded = false;
-    try {
-      const result = await api.verifyPartayLogin(
-        descriptor,
-        request,
-        new api.InMemoryRuntimeSecretProvider(request, values),
-        {
-          launchBrowser: async (timeout) => {
-            launchGraphLoaded = browserLoads > 0;
-            const { chromium } = await import("@playwright/test");
-            browser = await chromium.launch({ headless: true, timeout });
-            const newContext = browser.newContext.bind(browser);
-            browser.newContext = async (options) => {
-              const context = await newContext(options);
-              context.on("close", () => {
-                contextClosed = true;
-              });
-              const register = context.route.bind(context);
-              context.route = async (pattern, handler) =>
-                register(pattern, async (route, req) => {
-                  route.fetch = async (options) => {
-                    assert.equal(req.url(), api.PARTAY_LOGIN_URL);
-                    assert.equal(options?.maxRedirects, 0);
-                    requests += 1;
-                    return context.request.get(fixtureUrl, { maxRedirects: 0 });
-                  };
-                  await handler(route, req);
-                });
-              return context;
-            };
-            return browser;
-          },
-        },
-      );
-      assert.equal(result.status, "completed");
-      assert.equal(requests, 1);
-      assert.equal(launchGraphLoaded, true);
-      assert.equal(contextClosed, true);
-      assert.equal(browser?.isConnected(), false);
-    } finally {
-      await browser?.close();
-      await closeLoopbackServer(server);
-    }
+    assert.equal(normalized.failureStage, error.failureStage);
+    assert.equal(normalized.cleanupStatus, error.cleanupStatus);
   } else {
     throw new Error("Unknown probe mode");
   }

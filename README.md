@@ -14,7 +14,7 @@ semver range, never a git revision, and never build it:
 
 ```bash
 echo "@buildproveship:registry=https://npm.pkg.github.com" >> .npmrc
-npm install @buildproveship/playwright-framework@^3.0.0
+npm install @buildproveship/playwright-framework@^4.0.0
 ```
 
 It is not a generic template.
