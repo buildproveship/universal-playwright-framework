@@ -226,7 +226,7 @@ function reject(
 
 // Candidate only until independent implementation review explicitly updates it.
 export const IMPORTED_IMPLEMENTATION_REVISION =
-  "5f136df7ce819e157990a8a2a69cd2ac4fab4fb899b1ae649ab57ecb89fb8c40";
+  "140d33d4e7da8255498e517c6b971ac7a829cc32fe5950cd2477df2615aa4834";
 export function calculateImportedImplementationRevision(): string {
   const digest = createHash("sha256");
   digest

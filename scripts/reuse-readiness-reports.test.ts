@@ -359,16 +359,21 @@ test("rejects malformed or internally inconsistent reports before candidate revi
 });
 
 test("readiness modules never load step sources, processes or network clients", () => {
-  // The module group may import only node:crypto, the scenario selector and each other,
-  // each file with an exact allowed set, so a new dependency in any file fails here.
+  // The module group may import only node:crypto, the canonicalize package (RFC 8785, RRDPLAT-207), the scenario
+  // selector and each other, each file with an exact allowed set, so a new dependency in any file fails here.
   const allowed: Record<string, string[]> = {
+    "canonical-digest": ["canonicalize", "node:crypto"],
     "reuse-readiness": [
+      "./canonical-digest",
       "./reuse-readiness-candidate",
       "./reuse-readiness-shared",
       "./scenario-selector",
     ],
-    "reuse-readiness-candidate": ["./reuse-readiness-shared"],
-    "reuse-readiness-shared": ["node:crypto"],
+    "reuse-readiness-candidate": [
+      "./canonical-digest",
+      "./reuse-readiness-shared",
+    ],
+    "reuse-readiness-shared": ["./canonical-digest"],
     "reuse-readiness-types": [],
   };
   for (const [name, expected] of Object.entries(allowed)) {

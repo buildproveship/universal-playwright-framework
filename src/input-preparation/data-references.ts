@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { digest } from "../validation/canonical-digest";
 import { z } from "zod";
 
 const identifier = z
@@ -98,9 +98,7 @@ export function reviewDataReferences(
         : 0,
   );
   const normalized = { version: 1 as const, rows };
-  const binding = createHash("sha256")
-    .update(JSON.stringify(normalized))
-    .digest("hex");
+  const binding = digest(normalized);
   return { ...normalized, binding };
 }
 
