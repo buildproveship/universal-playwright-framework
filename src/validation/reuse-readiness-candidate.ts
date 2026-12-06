@@ -23,7 +23,6 @@ import {
   STEP_STATUSES,
   boundedText,
   deepFreeze,
-  digest,
   fail,
   guard,
   missingStepIndexes,
@@ -38,6 +37,7 @@ import {
   stepIndex,
   summarize,
 } from "./reuse-readiness-shared";
+import { digest } from "./canonical-digest";
 
 /** Decisions this module cannot make; a ready candidate still needs all of them. */
 const CANDIDATE_HUMAN_REVIEW_REQUIRED: readonly string[] = Object.freeze([

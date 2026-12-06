@@ -1,5 +1,13 @@
 # Changelog
 
+## 4.1.0 - 2026-12-06
+
+### Changed
+
+- RRDPLAT-207: reuse-readiness digests and the data-reference `binding` are SHA-256 of the RFC 8785 canonical JSON from the `canonicalize` package (`src/validation/canonical-digest.ts`), replacing a hand-written key sort and `JSON.stringify`. Readiness digests of plain JSON data are unchanged; a data-reference `binding` recorded by 4.0.0 or earlier no longer matches, so `verifyDataReferenceBinding` asks for the selected data to be reviewed again (fails closed).
+- The review pins are recalculated for the new runtime dependency.
+- Guard: `scripts/canonical-digest.test.ts` fails if a source file hand-writes a `canonicalize`, `canonicalJson` or `stableStringify` helper again.
+
 ## 4.0.0 - 2026-12-06
 
 ### Breaking

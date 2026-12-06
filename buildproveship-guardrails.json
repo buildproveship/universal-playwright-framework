@@ -8,12 +8,6 @@
       "reason": "universal-playwright-framework does not depend on test-management; this is the one reference definition, imported by every module in this repo"
     },
     {
-      "rule": "copied-canonical-digest",
-      "path": "src/validation/reuse-readiness-shared.ts",
-      "max": 1,
-      "reason": "the readiness module group may import only node:crypto, ./scenario-selector and its own files (asserted by reuse-readiness.test.ts), so it keeps a 10-line key-sorting canonicalizer instead of a package"
-    },
-    {
       "rule": "tsconfig-copies-base",
       "path": "starter/templates/common/tsconfig.json",
       "reason": "this template is shipped to consumers who do not have the private code-governance package installed, so it cannot extend it and must stay self-contained"

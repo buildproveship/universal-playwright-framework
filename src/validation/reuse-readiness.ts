@@ -17,13 +17,13 @@ import {
   IDENTITY_FIELDS,
   OUTCOME_BY_CODE,
   deepFreeze,
-  digest,
   guard,
   missingStepIndexes,
   projectInput,
   reportDigestOf,
   summarize,
 } from "./reuse-readiness-shared";
+import { digest } from "./canonical-digest";
 
 export type {
   AuthoringCandidateEvidence,
