@@ -4,13 +4,13 @@ Use the supported public entry when initializing a runtime-login worker:
 
 ```ts
 import {
-  verifyPartayLogin,
+  verifyApprovedLogin,
   validateRuntimeLoginRequest,
   RuntimeLoginFailure,
-  partayLoginFailureReport,
+  approvedLoginFailureReport,
   InMemoryRuntimeSecretProvider,
   withOperatorLoginInputs,
-  PARTAY_LOGIN_URL,
+  type ApprovedLoginTarget,
   type PreparedInputDescriptor,
   type RuntimeLoginRequest,
   type RuntimeSecretProvider,
@@ -24,6 +24,13 @@ barrel or load Playwright during initialization, input validation, disabled term
 input, or while an external provider is pending. Existing provider cancellation and
 disposal responsibilities remain with their owners; importing this entry does not
 add a cancellation protocol for a provider that never settles.
+
+4.0.0 (RRDSCRUM-1106) gave the login check neutral names (`verifyApprovedLogin`,
+`promptAndVerifyApprovedLogin`, `approvedLoginFailureReport`,
+`APPROVED_AUTHENTICATION_ONLY_POLICY` with id `approved-authentication-only`, and the
+`ApprovedLoginOptions`/`ApprovedLoginResult` types; see the CHANGELOG). The sign-in page
+URL and brand text are no longer constants: the caller passes them as an
+`ApprovedLoginTarget`.
 
 Playwright is loaded when the existing browser consumer runs after reviewed input
 resolution. Its loading time counts toward the existing work deadline. A wall-clock

@@ -1,5 +1,5 @@
 /** Exact deny-only classifications. No entry authorizes a resource fetch.
- * Provenance: docs/partay-declared-resources.json. One denial per entry/run. */
+ * Provenance: docs/history/approved-login-declared-resources.json. One denial per entry/run. */
 export const DECLARED_BLOCKED_RESOURCES = Object.freeze(
   [
     {

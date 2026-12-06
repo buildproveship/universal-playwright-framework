@@ -12,7 +12,6 @@ import {
   type RuntimeLoginFailureReport,
 } from "../input-preparation/runtime-login";
 import { withOperatorLoginInputs } from "../input-preparation/operator-prompt";
-import { PrivateFileLoginDeferredError } from "../input-preparation/private-login-file";
 import { untrusted } from "../validation/untrusted";
 import {
   withFreshLoginPage,
@@ -21,32 +20,40 @@ import {
 } from "../execution/runtime-login-browser";
 
 import {
-  PARTAY_AUTHENTICATION_ONLY_POLICY,
+  APPROVED_AUTHENTICATION_ONLY_POLICY,
   createAuthenticationOnlyPolicy,
   assertSignInMode,
   assertNoAdditionalInteraction,
   type AuthenticationOnlyBinding,
 } from "./authentication-only";
 
-export interface PartayLoginOptions extends RuntimeLoginBrowserOptions {
+/** The one approved sign-in page: supplied by the caller's reviewed configuration, never by this package. */
+export interface ApprovedLoginTarget {
+  /** Exact URL of the sign-in page; the page must stay on it after sign-in. */
+  readonly url: string;
+  /** Exact text of the page's `#brandLogo` element after sign-in. */
+  readonly brandText: string;
+}
+
+export interface ApprovedLoginOptions extends RuntimeLoginBrowserOptions {
   /** Trusted reviewed composition only. Does not authorize a run or transmission. */
   readonly authenticationOnlyPolicy?: AuthenticationOnlyBinding;
 }
-export interface PartayLoginResult extends RuntimeLoginResult {
+export interface ApprovedLoginResult extends RuntimeLoginResult {
   readonly authenticationOnly?: ReturnType<
     ReturnType<typeof createAuthenticationOnlyPolicy>["snapshot"]
   > & { readonly cleanupStatus: "confirmed" };
 }
 
-function validatePolicy(options: PartayLoginOptions): PartayLoginOptions {
+function validatePolicy(options: ApprovedLoginOptions): ApprovedLoginOptions {
   // Untyped JavaScript callers can pass any binding, so its fields are compared as unknown values.
   const binding:
     { readonly id?: unknown; readonly revision?: unknown } | undefined =
     options.authenticationOnlyPolicy;
   if (
     binding !== undefined &&
-    (binding.id !== PARTAY_AUTHENTICATION_ONLY_POLICY.id ||
-      binding.revision !== PARTAY_AUTHENTICATION_ONLY_POLICY.revision)
+    (binding.id !== APPROVED_AUTHENTICATION_ONLY_POLICY.id ||
+      binding.revision !== APPROVED_AUTHENTICATION_ONLY_POLICY.revision)
   ) {
     throw new RuntimeLoginError("runtime-scope-mismatch");
   }
@@ -55,33 +62,62 @@ function validatePolicy(options: PartayLoginOptions): PartayLoginOptions {
     timeoutMs: options.timeoutMs,
     launchBrowser: options.launchBrowser,
     ...(binding
-      ? { authenticationOnlyPolicy: PARTAY_AUTHENTICATION_ONLY_POLICY }
+      ? { authenticationOnlyPolicy: APPROVED_AUTHENTICATION_ONLY_POLICY }
       : {}),
   };
 }
 
-export const PARTAY_LOGIN_URL = "https://partay.staging.noutify.app/";
+function checkedTarget(value: ApprovedLoginTarget): ApprovedLoginTarget {
+  // Untyped JavaScript callers can pass anything, so every field is checked before it is used.
+  const target = untrusted(value);
+  const url = target?.url;
+  const brandText = target?.brandText;
+  if (
+    typeof url !== "string" ||
+    typeof brandText !== "string" ||
+    brandText.trim() === "" ||
+    brandText.length > 200
+  )
+    throw new RuntimeLoginError("runtime-scope-mismatch");
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    throw new RuntimeLoginError("runtime-scope-mismatch");
+  }
+  if (
+    (parsed.protocol !== "https:" && parsed.protocol !== "http:") ||
+    parsed.href !== url ||
+    parsed.username !== "" ||
+    parsed.password !== ""
+  )
+    throw new RuntimeLoginError("runtime-scope-mismatch");
+  return Object.freeze({ url, brandText });
+}
 
-export async function verifyPartayLogin(
+export async function verifyApprovedLogin(
+  target: ApprovedLoginTarget,
   descriptor: PreparedInputDescriptor,
   request: RuntimeLoginRequest,
   provider: RuntimeSecretProvider,
-  options: PartayLoginOptions = {},
-): Promise<PartayLoginResult> {
+  options: ApprovedLoginOptions = {},
+): Promise<ApprovedLoginResult> {
   return withSafeFailure(async () => {
-    let selected: PartayLoginOptions;
+    let selected: ApprovedLoginOptions;
+    let approved: ApprovedLoginTarget;
     try {
+      approved = checkedTarget(target);
       selected = validatePolicy(options);
     } catch (error) {
       provider.dispose?.();
       throw error;
     }
-    let evidence: PartayLoginResult["authenticationOnly"];
+    let evidence: ApprovedLoginResult["authenticationOnly"];
     const result = await consumeRuntimeLoginInputs(
       descriptor,
       request,
       provider,
-      loginConsumer(descriptor, request, selected, (value) => {
+      loginConsumer(approved, descriptor, request, selected, (value) => {
         evidence = value;
       }),
     );
@@ -89,19 +125,21 @@ export async function verifyPartayLogin(
   });
 }
 
-export async function promptAndVerifyPartayLogin(
+export async function promptAndVerifyApprovedLogin(
+  target: ApprovedLoginTarget,
   descriptor: PreparedInputDescriptor,
   request: RuntimeLoginRequest,
-  options: PartayLoginOptions = {},
-): Promise<PartayLoginResult> {
+  options: ApprovedLoginOptions = {},
+): Promise<ApprovedLoginResult> {
   return withSafeFailure(async () => {
+    const approved = checkedTarget(target);
     const selected = validatePolicy(options);
-    let evidence: PartayLoginResult["authenticationOnly"];
-    validateTarget(descriptor, request);
+    let evidence: ApprovedLoginResult["authenticationOnly"];
+    validateTarget(approved, descriptor, request);
     const result = await withOperatorLoginInputs(
       descriptor,
       request,
-      loginConsumer(descriptor, request, selected, (value) => {
+      loginConsumer(approved, descriptor, request, selected, (value) => {
         evidence = value;
       }),
       { signal: selected.signal },
@@ -110,19 +148,9 @@ export async function promptAndVerifyPartayLogin(
   });
 }
 
-export function privateFileAndVerifyPartayLogin(
-  _descriptor: PreparedInputDescriptor,
-  _request: RuntimeLoginRequest,
-  _filePath: string,
-  _repositoryRoot: string,
-  _options: PartayLoginOptions = {},
-): Promise<PartayLoginResult> {
-  return Promise.reject(new PrivateFileLoginDeferredError());
-}
-
 async function withSafeFailure(
-  run: () => Promise<PartayLoginResult>,
-): Promise<PartayLoginResult> {
+  run: () => Promise<ApprovedLoginResult>,
+): Promise<ApprovedLoginResult> {
   try {
     return await run();
   } catch (error) {
@@ -138,7 +166,7 @@ async function withSafeFailure(
   }
 }
 
-export function partayLoginFailureReport(
+export function approvedLoginFailureReport(
   error: unknown,
 ): RuntimeLoginFailureReport {
   const safe =
@@ -155,6 +183,7 @@ export function partayLoginFailureReport(
 }
 
 function validateTarget(
+  target: ApprovedLoginTarget,
   trustedDescriptor: PreparedInputDescriptor,
   trustedRequest: RuntimeLoginRequest,
 ): void {
@@ -162,40 +191,40 @@ function validateTarget(
   const descriptor = untrusted(trustedDescriptor);
   const request = untrusted(trustedRequest);
   if (
-    descriptor?.environment?.initialTargetUrl !== PARTAY_LOGIN_URL ||
-    request?.scope?.environment?.approvedOrigin !==
-      new URL(PARTAY_LOGIN_URL).origin
+    descriptor?.environment?.initialTargetUrl !== target.url ||
+    request?.scope?.environment?.approvedOrigin !== new URL(target.url).origin
   ) {
     throw new RuntimeLoginError("runtime-scope-mismatch");
   }
 }
 
 function loginConsumer(
+  target: ApprovedLoginTarget,
   descriptor: PreparedInputDescriptor,
   request: RuntimeLoginRequest,
-  options: PartayLoginOptions,
+  options: ApprovedLoginOptions,
   record: (
-    evidence: NonNullable<PartayLoginResult["authenticationOnly"]>,
+    evidence: NonNullable<ApprovedLoginResult["authenticationOnly"]>,
   ) => void,
 ): (account: RuntimeLoginAccount) => Promise<void> {
   return async (account) => {
-    validateTarget(descriptor, request);
+    validateTarget(target, descriptor, request);
     let policy: ReturnType<typeof createAuthenticationOnlyPolicy> | undefined;
     await withFreshLoginPage(
       async (page, setStage) => {
         const { expect } = await import("@playwright/test");
         setStage("navigation");
         policy = options.authenticationOnlyPolicy
-          ? createAuthenticationOnlyPolicy(page, PARTAY_LOGIN_URL)
+          ? createAuthenticationOnlyPolicy(page, target.url)
           : undefined;
         const assertRequestsAllowed = await guardLoginRequests(
           page.context(),
           request.scope.environment.approvedOrigin,
-          PARTAY_LOGIN_URL,
+          target.url,
           policy,
         );
-        await page.goto(PARTAY_LOGIN_URL);
-        await expect(page).toHaveURL(PARTAY_LOGIN_URL);
+        await page.goto(target.url);
+        await expect(page).toHaveURL(target.url);
         setStage("form-visible");
         const overlay = page.locator("#overlay");
         await expect(overlay).toBeVisible();
@@ -217,14 +246,14 @@ function loginConsumer(
         await expect(overlay).toBeHidden();
         if (policy) await assertNoAdditionalInteraction(page);
         setStage("final-url");
-        await expect(page).toHaveURL(PARTAY_LOGIN_URL);
+        await expect(page).toHaveURL(target.url);
         const logo = page.locator("#brandLogo");
         setStage("brand-visible");
         await expect(logo).toBeVisible();
         setStage("brand-text");
         // Separate reading from comparison: a failed/unfinished read is operational.
         const brandText = await logo.innerText();
-        if (brandText !== "Partay") {
+        if (brandText !== target.brandText) {
           throw new RuntimeLoginFailure(
             "brand-text",
             "unconfirmed",

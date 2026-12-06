@@ -62,7 +62,7 @@ test(
       for (const file of [
         "src/runtime-login/v1.js",
         "src/runtime-login/v1.d.ts",
-        "src/customer-login/partay.js",
+        "src/customer-login/approved-login.js",
         "src/execution/runtime-login-browser.js",
       ]) {
         assert.deepEqual(
@@ -75,14 +75,14 @@ test(
         consumer,
         `import {
       withOperatorLoginInputs, InMemoryRuntimeSecretProvider, RuntimeLoginFailure,
-      partayLoginFailureReport, PARTAY_LOGIN_URL, validateRuntimeLoginRequest,
-      verifyPartayLogin, type PreparedInputDescriptor, type RuntimeLoginRequest,
-      type RuntimeSecretProvider, type RuntimeLoginBrowserOptions,
+      approvedLoginFailureReport, APPROVED_AUTHENTICATION_ONLY_POLICY, validateRuntimeLoginRequest,
+      verifyApprovedLogin, type PreparedInputDescriptor, type RuntimeLoginRequest,
+      type RuntimeSecretProvider, type RuntimeLoginBrowserOptions, type ApprovedLoginTarget,
     } from "@buildproveship/playwright-framework/runtime-login/v1";
     export const values = { withOperatorLoginInputs, InMemoryRuntimeSecretProvider,
-      RuntimeLoginFailure, partayLoginFailureReport, PARTAY_LOGIN_URL,
-      validateRuntimeLoginRequest, verifyPartayLogin };
-    export type Inputs = [PreparedInputDescriptor, RuntimeLoginRequest, RuntimeSecretProvider, RuntimeLoginBrowserOptions];
+      RuntimeLoginFailure, approvedLoginFailureReport, APPROVED_AUTHENTICATION_ONLY_POLICY,
+      validateRuntimeLoginRequest, verifyApprovedLogin };
+    export type Inputs = [ApprovedLoginTarget, PreparedInputDescriptor, RuntimeLoginRequest, RuntimeSecretProvider, RuntimeLoginBrowserOptions];
     `,
       );
       await exec(

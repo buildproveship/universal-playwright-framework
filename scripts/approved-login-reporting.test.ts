@@ -2,6 +2,7 @@
 // Review status: Not Reviewed
 // Evidence: synthetic
 // Scope: Exercises the login contract against owned local transport fixtures with synthetic credentials; no real customer login or external traffic is performed.
+import { APPROVED_TARGET } from "./fixtures/runtime-entry-data";
 import { fake } from "./fixtures/fake-playwright";
 import {
   closeLoopbackServer,
@@ -23,10 +24,9 @@ import {
   consumeRuntimeLoginInputs,
 } from "../src/input-preparation/runtime-login";
 import {
-  PARTAY_LOGIN_URL,
-  verifyPartayLogin,
-  partayLoginFailureReport,
-} from "../src/customer-login/partay";
+  verifyApprovedLogin,
+  approvedLoginFailureReport,
+} from "../src/customer-login/approved-login";
 import {
   guardLoginRequests,
   LOGIN_CLEANUP_TIMEOUT_MS,
@@ -39,7 +39,7 @@ import {
   fixture,
   noop,
   ownedBrowser,
-} from "./fixtures/partay-login-helpers";
+} from "./fixtures/approved-login-helpers";
 
 test("close rejections arriving after the cleanup bound stay handled and cannot produce success", async () => {
   const { descriptor, request, provider } = fixture();
@@ -55,7 +55,7 @@ test("close rejections arriving after the cleanup bound stay handled and cannot 
   };
   try {
     await assert.rejects(
-      verifyPartayLogin(descriptor, request, provider, {
+      verifyApprovedLogin(APPROVED_TARGET, descriptor, request, provider, {
         launchBrowser: async (timeout) => {
           const browser = await owned.launchBrowser(timeout);
           rescue = browser.close.bind(browser);
@@ -86,7 +86,7 @@ test("cancellation during context acquisition closes late context and browser", 
   const controller = new AbortController();
   const owned = ownedBrowser("success");
   await assert.rejects(
-    verifyPartayLogin(descriptor, request, provider, {
+    verifyApprovedLogin(APPROVED_TARGET, descriptor, request, provider, {
       signal: controller.signal,
       launchBrowser: async (timeout) => {
         const browser = await owned.launchBrowser(timeout);
@@ -112,7 +112,7 @@ test("cleanup errors cannot turn a completed login into success or expose secret
   const { descriptor, request, provider } = fixture();
   const owned = ownedBrowser("success");
   await assert.rejects(
-    verifyPartayLogin(descriptor, request, provider, {
+    verifyApprovedLogin(APPROVED_TARGET, descriptor, request, provider, {
       launchBrowser: async (timeout) => {
         const browser = await owned.launchBrowser(timeout);
         const newContext = browser.newContext.bind(browser);
@@ -138,12 +138,12 @@ test("cleanup errors cannot turn a completed login into success or expose secret
 
 test("Given raw assertion-shaped errors, when reported, then evidence stays unknown", () => {
   for (const error of [
-    new Error("AssertionError: expected Partay"),
+    new Error("AssertionError: expected brand text"),
     new RuntimeLoginFailure("brand-text", "confirmed"),
     { failureStage: "brand-text", failureClassification: "assertion-failed" },
   ]) {
     assert.equal(
-      partayLoginFailureReport(error).failureClassification,
+      approvedLoginFailureReport(error).failureClassification,
       "unknown",
     );
   }
@@ -152,14 +152,15 @@ test("Given raw assertion-shaped errors, when reported, then evidence stays unkn
 test("Given a completed value mismatch, when cleanup finishes, then it is assertion evidence only", async () => {
   const { descriptor, request, provider } = fixture();
   await assert.rejects(
-    verifyPartayLogin(
+    verifyApprovedLogin(
+      APPROVED_TARGET,
       descriptor,
       request,
       provider,
       ownedBrowser("wrong-logo"),
     ),
     (error) => {
-      const report = partayLoginFailureReport(error);
+      const report = approvedLoginFailureReport(error);
       assert.equal(report.failureClassification, "assertion-failed");
       assert.equal(report.failureStage, "brand-text");
       assert.equal(report.cleanupStatus, "confirmed");
@@ -226,8 +227,8 @@ for (const outcome of [
         async (_page, setStage) => {
           await guardLoginRequests(
             context,
-            new URL(PARTAY_LOGIN_URL).origin,
-            PARTAY_LOGIN_URL,
+            new URL(APPROVED_TARGET.url).origin,
+            APPROVED_TARGET.url,
           );
           setStage(outcome === "navigation" ? "navigation" : "brand-text");
           if (outcome === "timeout") await new Promise<void>(() => undefined);
@@ -237,7 +238,7 @@ for (const outcome of [
             void requestHandler(
               fake<Route>({
                 request: () => ({
-                  url: () => PARTAY_LOGIN_URL,
+                  url: () => APPROVED_TARGET.url,
                   isNavigationRequest: () => false,
                 }),
                 fetch: () => new Promise(() => undefined),
@@ -270,7 +271,7 @@ for (const outcome of [
       ),
       (error) => {
         assertSafe(error);
-        const report = partayLoginFailureReport(error);
+        const report = approvedLoginFailureReport(error);
         const expected = {
           assertion: "assertion-failed",
           "raw-error": "operational",
@@ -330,10 +331,13 @@ test("Given failed input disposal after an assertion, then evidence is operation
     (error) => {
       assertSafe(error);
       assert.equal(
-        partayLoginFailureReport(error).failureClassification,
+        approvedLoginFailureReport(error).failureClassification,
         "operational",
       );
-      assert.equal(partayLoginFailureReport(error).cleanupStatus, "confirmed");
+      assert.equal(
+        approvedLoginFailureReport(error).cleanupStatus,
+        "confirmed",
+      );
       return true;
     },
   );
@@ -352,7 +356,7 @@ test("Given invalid or accessor classification, then the report never promotes i
       value,
     );
     assert.equal(
-      partayLoginFailureReport(error).failureClassification,
+      approvedLoginFailureReport(error).failureClassification,
       "unknown",
     );
   }
@@ -368,11 +372,11 @@ test("Given invalid or accessor classification, then the report never promotes i
     },
   });
   assert.equal(
-    partayLoginFailureReport(error).failureClassification,
+    approvedLoginFailureReport(error).failureClassification,
     "unknown",
   );
   assert.equal(
-    partayLoginFailureReport(
+    approvedLoginFailureReport(
       new RuntimeLoginFailure(
         "navigation",
         "confirmed",
@@ -398,7 +402,7 @@ for (const state of [
 ] as const) {
   test(`Authentication-only public login with ${state} retains truthful scope and disposes inputs`, async () => {
     const { descriptor, request, provider } = fixture();
-    const { PARTAY_AUTHENTICATION_ONLY_POLICY } =
+    const { APPROVED_AUTHENTICATION_ONLY_POLICY } =
       await import("../src/customer-login/authentication-only");
     const { DECLARED_BLOCKED_RESOURCES } =
       await import("../src/customer-login/declared-resources");
@@ -419,7 +423,7 @@ for (const state of [
         res.setHeader("Content-Type", "text/html");
         res.end(
           assets +
-            '<div id="brandLogo">Partay</div><div id="overlay"><input id="username"><input id="password" type="password" autocomplete="current-password"><div id="authUp" hidden></div><button id="authGo">Sign in</button></div><div id="onboard" hidden>Onboarding</div><div id="bottomnav" hidden>Navigation</div>',
+            '<div id="brandLogo">Sample Shop</div><div id="overlay"><input id="username"><input id="password" type="password" autocomplete="current-password"><div id="authUp" hidden></div><button id="authGo">Sign in</button></div><div id="onboard" hidden>Onboarding</div><div id="bottomnav" hidden>Navigation</div>',
         );
       } else {
         if (state === "login-428" && req.url === "/auth/login")
@@ -430,90 +434,96 @@ for (const state of [
     const serverUrl = await listenOnLoopback(server);
     const serverOrigin = serverUrl.replace(/\/$/, "");
     try {
-      const operation = verifyPartayLogin(descriptor, request, provider, {
-        authenticationOnlyPolicy: PARTAY_AUTHENTICATION_ONLY_POLICY,
-        timeoutMs: 5000,
-        launchBrowser: async (timeoutMs) => {
-          const browser = await launchAuthenticationFixtureBrowser(
-            chromium,
-            timeoutMs,
-          );
-          browser.on("disconnected", () => {
-            browserClosed = true;
-          });
-          const newContext = browser.newContext.bind(browser);
-          browser.newContext = async (options) => {
-            assert.equal(options?.serviceWorkers, "block");
-            const context = await newContext(options);
-            context.on("close", () => {
-              contextClosed = true;
+      const operation = verifyApprovedLogin(
+        APPROVED_TARGET,
+        descriptor,
+        request,
+        provider,
+        {
+          authenticationOnlyPolicy: APPROVED_AUTHENTICATION_ONLY_POLICY,
+          timeoutMs: 5000,
+          launchBrowser: async (timeoutMs) => {
+            const browser = await launchAuthenticationFixtureBrowser(
+              chromium,
+              timeoutMs,
+            );
+            browser.on("disconnected", () => {
+              browserClosed = true;
             });
-            const register = context.route.bind(context);
-            context.route = async (matcher, handler) =>
-              register(matcher, async (route, req) => {
-                route.fetch = async (opts) => {
-                  assert.equal(opts?.maxRedirects, 0);
-                  assert.equal(opts.maxRetries, 0);
-                  const path = new URL(req.url()).pathname;
-                  // Deliberately do not forward or inspect input values/headers.
-                  return context.request.fetch(`${serverOrigin}${path}`, {
-                    method: req.method(),
-                    maxRedirects: 0,
-                  });
-                };
-                await handler(route, req);
+            const newContext = browser.newContext.bind(browser);
+            browser.newContext = async (options) => {
+              assert.equal(options?.serviceWorkers, "block");
+              const context = await newContext(options);
+              context.on("close", () => {
+                contextClosed = true;
               });
-            const newPage = context.newPage.bind(context);
-            context.newPage = async () => {
-              const page = await newPage();
-              const goto = page.goto.bind(page);
-              page.goto = async (url, opts) => {
-                const response = await goto(url, opts);
-                await page.evaluate((state) => {
-                  const byId = (id: string): HTMLElement => {
-                    const element = document.getElementById(id);
-                    if (!element) throw new Error(`Missing #${id}`);
-                    return element;
-                  };
-                  const button = byId("authGo");
-                  if (state === "registration")
-                    button.textContent = "Create account";
-                  button.onclick = async () => {
-                    await fetch("/auth/login", {
-                      method: "POST",
-                      headers: {
-                        "Content-Type": "application/x-www-form-urlencoded",
-                      },
+              const register = context.route.bind(context);
+              context.route = async (matcher, handler) =>
+                register(matcher, async (route, req) => {
+                  route.fetch = async (opts) => {
+                    assert.equal(opts?.maxRedirects, 0);
+                    assert.equal(opts.maxRetries, 0);
+                    const path = new URL(req.url()).pathname;
+                    // Deliberately do not forward or inspect input values/headers.
+                    return context.request.fetch(`${serverOrigin}${path}`, {
+                      method: req.method(),
+                      maxRedirects: 0,
                     });
-                    if (state !== "missing-me") await fetch("/me");
-                    byId("overlay").hidden = true;
-                    if (state === "onboarding") {
-                      await fetch("/agent/characters").catch(() => undefined);
-                      byId("onboard").hidden = false;
-                    } else if (
-                      [
-                        "authenticated",
-                        "known-resources",
-                        "missing-me",
-                        "visible-onboarding",
-                      ].includes(state)
-                    ) {
-                      if (state === "visible-onboarding")
-                        byId("onboard").hidden = false;
-                      byId("bottomnav").hidden = false;
-                      await fetch("/agent/greeting").catch(() => undefined);
-                    }
                   };
-                }, state);
-                return response;
+                  await handler(route, req);
+                });
+              const newPage = context.newPage.bind(context);
+              context.newPage = async () => {
+                const page = await newPage();
+                const goto = page.goto.bind(page);
+                page.goto = async (url, opts) => {
+                  const response = await goto(url, opts);
+                  await page.evaluate((state) => {
+                    const byId = (id: string): HTMLElement => {
+                      const element = document.getElementById(id);
+                      if (!element) throw new Error(`Missing #${id}`);
+                      return element;
+                    };
+                    const button = byId("authGo");
+                    if (state === "registration")
+                      button.textContent = "Create account";
+                    button.onclick = async () => {
+                      await fetch("/auth/login", {
+                        method: "POST",
+                        headers: {
+                          "Content-Type": "application/x-www-form-urlencoded",
+                        },
+                      });
+                      if (state !== "missing-me") await fetch("/me");
+                      byId("overlay").hidden = true;
+                      if (state === "onboarding") {
+                        await fetch("/agent/characters").catch(() => undefined);
+                        byId("onboard").hidden = false;
+                      } else if (
+                        [
+                          "authenticated",
+                          "known-resources",
+                          "missing-me",
+                          "visible-onboarding",
+                        ].includes(state)
+                      ) {
+                        if (state === "visible-onboarding")
+                          byId("onboard").hidden = false;
+                        byId("bottomnav").hidden = false;
+                        await fetch("/agent/greeting").catch(() => undefined);
+                      }
+                    };
+                  }, state);
+                  return response;
+                };
+                return page;
               };
-              return page;
+              return context;
             };
-            return context;
-          };
-          return browser;
+            return browser;
+          },
         },
-      });
+      );
       if (state === "authenticated" || state === "known-resources") {
         const result = await operation;
         assert.equal(result.authenticationOnly?.scope, "authentication-only");
@@ -529,7 +539,7 @@ for (const state of [
       } else {
         await assert.rejects(operation, (error) => {
           assertSafe(error);
-          const report = partayLoginFailureReport(error);
+          const report = approvedLoginFailureReport(error);
           assert.equal(report.status, "not-verified");
           assert.equal(report.automaticRetryAttempted, false);
           assert.notEqual(report.failureClassification, "assertion-failed");
@@ -554,7 +564,8 @@ test("Given an unknown explicit policy binding, reject before resolving inputs o
   let resolutions = 0;
   let launches = 0;
   await assert.rejects(
-    verifyPartayLogin(
+    verifyApprovedLogin(
+      APPROVED_TARGET,
       descriptor,
       request,
       {

@@ -15,7 +15,7 @@ Feature: Exercise the bounded local pilot login checks
   Scenario: Accept only the complete observed synthetic authentication
     Given the synthetic response matches the approved success fixture
     When I submit the synthetic target login once
-    Then the exact local URL, visible Partay brand, signed-in marker, and dismissed overlay are observed together
+    Then the exact local URL, visible brand, signed-in marker, and dismissed overlay are observed together
     And the result is limited to authentication
 
   @RRDWEB-8-local-S02

@@ -260,11 +260,8 @@ prompt, changing terminal mode, collecting values, or calling a consumer. There
 is no configuration override or pipe, file, argument, or environment fallback.
 D15 tracks the future secure capture design; this disablement does not implement it.
 
-Private-account-file input is deferred and excluded from the MVP. The Partay
-CLI option and direct file-consumption helper reject before touching a supplied
-credential path or acquiring a runtime secret, consumer, or browser. This does
-not change `withOperatorLoginInputs`, the ordinary runtime provider, or the
-public data-reference API.
+Private-account-file input is deferred and excluded from the MVP; there is no
+file-consumption entry point.
 
 The independent in-process provider contract remains available to reviewed
 consumers. Disabling the terminal entry point does not authorize another capture
@@ -321,8 +318,8 @@ remains gated through RRDPLAT-12; local test success alone does not complete the
 whole ticket. No customer credentials or live customer login are included in
 these package tests.
 
-The RRDWEB-8 [Partay login-only consumer](./partay-login.md) uses this boundary
-with a fresh browser context, exact target/logo/overlay assertions, bounded
+The RRDWEB-8 [approved login check](./approved-login.md) uses this boundary
+with a fresh browser context, exact caller-supplied target/logo/overlay assertions, bounded
 execution and cleanup. Its synthetic results do not replace joined customer
 acceptance or independently approved runtime inputs.
 

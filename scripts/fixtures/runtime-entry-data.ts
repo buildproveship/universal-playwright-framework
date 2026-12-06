@@ -2,8 +2,13 @@ import type {
   PreparedInputDescriptor,
   RuntimeLoginRequest,
 } from "../../src/runtime-login/v1";
-import { PARTAY_LOGIN_URL } from "../../src/runtime-login/v1";
 import { reviewDataReferences } from "../../src/input-preparation/data-references";
+
+/** A synthetic approved sign-in page; tests route it to an owned loopback fixture, nothing is fetched from it. */
+export const APPROVED_TARGET = Object.freeze({
+  url: "https://owned-login.example.test/",
+  brandText: "Sample Shop",
+});
 
 export function runtimeEntryFixture() {
   const references = reviewDataReferences(
@@ -26,7 +31,7 @@ export function runtimeEntryFixture() {
   const environment = {
     id: "owned-environment",
     revision: "v1",
-    approvedOrigin: new URL(PARTAY_LOGIN_URL).origin,
+    approvedOrigin: new URL(APPROVED_TARGET.url).origin,
   };
   const request: RuntimeLoginRequest = {
     scope: {
@@ -41,7 +46,7 @@ export function runtimeEntryFixture() {
   };
   const descriptor: PreparedInputDescriptor = {
     version: 1,
-    environment: { ...environment, initialTargetUrl: PARTAY_LOGIN_URL },
+    environment: { ...environment, initialTargetUrl: APPROVED_TARGET.url },
     review: {
       sourceRevision: "owned-v1",
       featureRevision: "owned-v1",

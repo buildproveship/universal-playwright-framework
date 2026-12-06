@@ -48,7 +48,7 @@ const api = publicRequire(
   "@buildproveship/playwright-framework/runtime-login/v1",
 ) as typeof RuntimeEntry;
 // Type-only imports above disappear; the fixture has no browser dependency.
-const { runtimeEntryFixture } = publicRequire(
+const { APPROVED_TARGET, runtimeEntryFixture } = publicRequire(
   "./runtime-entry-data",
 ) as typeof import("./runtime-entry-data");
 const { descriptor, request } = runtimeEntryFixture();
@@ -92,7 +92,7 @@ async function main(): Promise<void> {
       rejectProvider?.(new api.RuntimeLoginError("runtime-input-unavailable"));
     });
     await assert.rejects(
-      api.verifyPartayLogin(descriptor, request, provider, {
+      api.verifyApprovedLogin(APPROVED_TARGET, descriptor, request, provider, {
         signal: controller.signal,
         launchBrowser: () => {
           launched += 1;
@@ -122,7 +122,7 @@ async function main(): Promise<void> {
         error.code === "runtime-input-unavailable",
     );
     await assert.rejects(
-      api.promptAndVerifyPartayLogin(descriptor, request),
+      api.promptAndVerifyApprovedLogin(APPROVED_TARGET, descriptor, request),
       (error) =>
         error instanceof api.RuntimeLoginFailure &&
         error.cleanupStatus === "not-acquired",
@@ -130,7 +130,8 @@ async function main(): Promise<void> {
     assert.equal(consumed, false);
     const provider = new api.InMemoryRuntimeSecretProvider(request, values);
     await assert.rejects(
-      api.verifyPartayLogin(
+      api.verifyApprovedLogin(
+        APPROVED_TARGET,
         descriptor,
         { ...request, expiresAt: Date.now() - 1 },
         provider,
@@ -143,7 +144,8 @@ async function main(): Promise<void> {
     const cancelled = new AbortController();
     cancelled.abort();
     await assert.rejects(
-      api.verifyPartayLogin(
+      api.verifyApprovedLogin(
+        APPROVED_TARGET,
         descriptor,
         request,
         new api.InMemoryRuntimeSecretProvider(request, values),
@@ -159,7 +161,8 @@ async function main(): Promise<void> {
     browserAllowed = true;
     let launches = 0;
     await assert.rejects(
-      api.verifyPartayLogin(
+      api.verifyApprovedLogin(
+        APPROVED_TARGET,
         descriptor,
         request,
         new api.InMemoryRuntimeSecretProvider(request, values),
@@ -203,15 +206,15 @@ async function main(): Promise<void> {
     ).fromUnknown(error);
     assert.ok(normalized instanceof api.RuntimeLoginFailure);
     assert.deepEqual(
-      api.partayLoginFailureReport(normalized),
-      api.partayLoginFailureReport(error),
+      api.approvedLoginFailureReport(normalized),
+      api.approvedLoginFailureReport(error),
     );
   } else if (mode === "browser") {
     browserAllowed = true;
     const server = createServer((_request, response) => {
       response.setHeader("Content-Type", "text/html");
       response.end(
-        '<div id="brandLogo">Partay</div><div id="overlay"><input id="username"><input id="password" type="password"><button id="authGo">Sign in</button></div><script>document.querySelector("button").onclick=()=>{document.querySelector("#overlay").style.display="none";}</script>',
+        '<div id="brandLogo">Sample Shop</div><div id="overlay"><input id="username"><input id="password" type="password"><button id="authGo">Sign in</button></div><script>document.querySelector("button").onclick=()=>{document.querySelector("#overlay").style.display="none";}</script>',
       );
     });
     const fixtureUrl = await listenOnLoopback(server);
@@ -220,7 +223,8 @@ async function main(): Promise<void> {
     let requests = 0;
     let launchGraphLoaded = false;
     try {
-      const result = await api.verifyPartayLogin(
+      const result = await api.verifyApprovedLogin(
+        APPROVED_TARGET,
         descriptor,
         request,
         new api.InMemoryRuntimeSecretProvider(request, values),
@@ -239,7 +243,7 @@ async function main(): Promise<void> {
               context.route = async (pattern, handler) =>
                 register(pattern, async (route, req) => {
                   route.fetch = async (options) => {
-                    assert.equal(req.url(), api.PARTAY_LOGIN_URL);
+                    assert.equal(req.url(), APPROVED_TARGET.url);
                     assert.equal(options?.maxRedirects, 0);
                     requests += 1;
                     return context.request.get(fixtureUrl, { maxRedirects: 0 });

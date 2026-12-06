@@ -4,12 +4,12 @@ import type { LoginRequestPolicy } from "../execution/runtime-login-browser";
 import { RuntimeLoginFailure } from "../input-preparation/runtime-login";
 
 /** A trusted composition choice, never a replacement for per-run authorization. */
-export const PARTAY_AUTHENTICATION_ONLY_POLICY = Object.freeze({
-  id: "partay-authentication-only",
+export const APPROVED_AUTHENTICATION_ONLY_POLICY = Object.freeze({
+  id: "approved-authentication-only",
   revision: "v1",
 } as const);
 export type AuthenticationOnlyBinding =
-  typeof PARTAY_AUTHENTICATION_ONLY_POLICY;
+  typeof APPROVED_AUTHENTICATION_ONLY_POLICY;
 
 const BACKGROUND_PATHS = Object.freeze([
   "/groups",
@@ -196,7 +196,7 @@ export function createAuthenticationOnlyPolicy(page: Page, targetUrl: string) {
     snapshot() {
       return {
         scope: "authentication-only" as const,
-        policy: PARTAY_AUTHENTICATION_ONLY_POLICY,
+        policy: APPROVED_AUTHENTICATION_ONLY_POLICY,
         downstream: "untested-blocked" as const,
         productDefectEvidence: false as const,
         criticalRequests: {

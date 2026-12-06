@@ -48,7 +48,7 @@ const pilotLoginFixture = `<!doctype html>
     <body>
       <main>
         <p>ReleaseReady identity: <output id="product-identity"></output></p>
-        <div id="brandLogo">Partay</div>
+        <div id="brandLogo">Sample Shop</div>
         <form id="overlay" data-submissions="0" data-response="accepted">
           <label>
             Target account
@@ -206,11 +206,11 @@ Then(
 );
 
 Then(
-  "the exact local URL, visible Partay brand, signed-in marker, and dismissed overlay are observed together",
+  "the exact local URL, visible brand, signed-in marker, and dismissed overlay are observed together",
   async function (this: LocalPilotWorld) {
     const page = pilotPage(this);
     assert.equal(page.url(), this.approvedLocalUrl);
-    await expect(page.locator("#brandLogo")).toHaveText("Partay");
+    await expect(page.locator("#brandLogo")).toHaveText("Sample Shop");
     await expect(page.locator("#brandLogo")).toBeVisible();
     await expect(page.locator("#signed-in-marker")).toBeVisible();
     await expect(page.locator("#overlay")).toBeHidden();

@@ -1,11 +1,11 @@
-// Shared synthetic helpers for the partay-login*.test.ts files; no tests are registered here.
+// Shared synthetic helpers for the approved-login*.test.ts files; no tests are registered here.
 import { closeLoopbackServer, listenOnLoopback } from "./loopback-server";
 import assert from "node:assert/strict";
 import { inspect } from "node:util";
 import { createServer } from "node:http";
 import { chromium, type Browser, type Page } from "@playwright/test";
 import type { RuntimeSecretProvider } from "../../src/input-preparation";
-import { runtimeEntryFixture } from "./runtime-entry-data";
+import { APPROVED_TARGET, runtimeEntryFixture } from "./runtime-entry-data";
 import {
   InMemoryRuntimeSecretProvider,
   RuntimeLoginError,
@@ -15,10 +15,7 @@ import {
   RUNTIME_LOGIN_CLEANUP_STATUSES,
   type RuntimeLoginRequest,
 } from "../../src/input-preparation/runtime-login";
-import {
-  PARTAY_LOGIN_URL,
-  partayLoginFailureReport,
-} from "../../src/customer-login/partay";
+import { approvedLoginFailureReport } from "../../src/customer-login/approved-login";
 
 export const noop = (): void => undefined;
 
@@ -103,7 +100,7 @@ export function ownedBrowser(mode: Mode, afterSubmit?: () => void) {
         const server = createServer((_request, response) => {
           response.setHeader("Content-Type", "text/html");
           response.end(`<!doctype html>
-              <div id="brandLogo" ${mode === "hidden-logo" ? 'style="display:none"' : ""}>${mode === "wrong-logo" ? "Not Partay" : "Par<b>tay</b>"}</div>
+              <div id="brandLogo" ${mode === "hidden-logo" ? 'style="display:none"' : ""}>${mode === "wrong-logo" ? "Not Sample Shop" : "Sample <b>Shop</b>"}</div>
               <div id="overlay" ${mode === "missing-form" ? 'style="display:none"' : ""}>
                 <input id="${mode === "missing-username" ? "other-user" : "username"}"><input id="${mode === "missing-password" ? "other-password" : "password"}" type="password">
                 <button id="authGo" ${mode === "disabled-submit" ? "disabled" : ""}>Sign in</button>
@@ -138,7 +135,7 @@ export function ownedBrowser(mode: Mode, afterSubmit?: () => void) {
               route.fetch = async (fetchOptions) => {
                 assert.equal(fetchOptions?.maxRedirects, 0);
                 requests.push(route.request().url());
-                assert.equal(route.request().url(), PARTAY_LOGIN_URL);
+                assert.equal(route.request().url(), APPROVED_TARGET.url);
                 return context.request.get(fixtureUrl, { maxRedirects: 0 });
               };
               await handler(route, request);
@@ -191,7 +188,8 @@ export function assertFailure(
   policyReason?: RuntimeLoginFailure["policyReason"],
 ): boolean {
   assertSafe(error);
-  const { failureClassification, ...report } = partayLoginFailureReport(error);
+  const { failureClassification, ...report } =
+    approvedLoginFailureReport(error);
   assert.ok(
     RUNTIME_LOGIN_FAILURE_CLASSIFICATIONS.includes(failureClassification),
   );

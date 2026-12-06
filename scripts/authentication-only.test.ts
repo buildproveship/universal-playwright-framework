@@ -423,7 +423,8 @@ test("Given forbidden activity races an admitted mode check, the pending login P
 test("Given the five exact declared resources, abort each before transport and still verify authentication-only", async () => {
   const { DECLARED_BLOCKED_RESOURCES } =
     await import("../src/customer-login/declared-resources");
-  const evidence = await import("../docs/partay-declared-resources.json");
+  const evidence =
+    await import("../docs/history/approved-login-declared-resources.json");
   assert.deepEqual(DECLARED_BLOCKED_RESOURCES, evidence.resources);
   await fixture(async (url, hits) => {
     let externalTransports = 0;

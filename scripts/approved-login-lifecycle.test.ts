@@ -2,6 +2,7 @@
 // Review status: Not Reviewed
 // Evidence: synthetic
 // Scope: Exercises the login contract against owned local transport fixtures with synthetic credentials; no real customer login or external traffic is performed.
+import { APPROVED_TARGET } from "./fixtures/runtime-entry-data";
 import { fake } from "./fixtures/fake-playwright";
 import {
   closeLoopbackServer,
@@ -14,10 +15,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { chromium, type Browser } from "@playwright/test";
 import type { RuntimeSecretProvider } from "../src/input-preparation";
 import { RuntimeLoginFailure } from "../src/input-preparation/runtime-login";
-import {
-  PARTAY_LOGIN_URL,
-  verifyPartayLogin,
-} from "../src/customer-login/partay";
+import { verifyApprovedLogin } from "../src/customer-login/approved-login";
 import {
   guardLoginRequests,
   LOGIN_CLEANUP_TIMEOUT_MS,
@@ -31,7 +29,7 @@ import {
   canary,
   fixture,
   ownedBrowser,
-} from "./fixtures/partay-login-helpers";
+} from "./fixtures/approved-login-helpers";
 
 for (const fault of ["launch", "context", "page"] as const) {
   test(`offline ${fault} startup failure reports independent cleanup status and makes one attempt`, async () => {
@@ -40,7 +38,7 @@ for (const fault of ["launch", "context", "page"] as const) {
     let browserCloses = 0;
     let contextCloses = 0;
     await assert.rejects(
-      verifyPartayLogin(descriptor, request, provider, {
+      verifyApprovedLogin(APPROVED_TARGET, descriptor, request, provider, {
         launchBrowser: () =>
           settle(() => {
             launches += 1;
@@ -79,17 +77,23 @@ for (const fault of ["launch", "context", "page"] as const) {
   });
 }
 
-test("exact target, rendered Partay and hidden overlay succeed with one submit and fresh cleanup", async () => {
+test("exact target, rendered brand text and hidden overlay succeed with one submit and fresh cleanup", async () => {
   const { descriptor, request, provider } = fixture();
   const owned = ownedBrowser("success");
-  const receipt = await verifyPartayLogin(descriptor, request, provider, owned);
+  const receipt = await verifyApprovedLogin(
+    APPROVED_TARGET,
+    descriptor,
+    request,
+    provider,
+    owned,
+  );
   assert.equal(receipt.status, "completed");
   assert.equal(owned.submissions, 1);
   assert.equal(owned.contexts, 1);
   assert.equal(owned.contextWasEmpty, true);
   assert.equal(owned.contextClosed, true);
   assert.equal(owned.browserClosed, true);
-  assert.deepEqual(owned.requests, [PARTAY_LOGIN_URL]);
+  assert.deepEqual(owned.requests, [APPROVED_TARGET.url]);
   assert.ok(!JSON.stringify(receipt).includes(canary.username));
   assert.ok(!JSON.stringify(receipt).includes(canary.password));
   await assertDisposed(provider, request);
@@ -99,7 +103,7 @@ test("offline navigation failure is distinct from startup and submission; cleanu
   const { descriptor, request, provider } = fixture();
   const owned = ownedBrowser("navigation-failure");
   await assert.rejects(
-    verifyPartayLogin(descriptor, request, provider, owned),
+    verifyApprovedLogin(APPROVED_TARGET, descriptor, request, provider, owned),
     (error) => assertFailure(error, "navigation", "confirmed"),
   );
   assert.equal(owned.submissions, 0);
@@ -126,7 +130,7 @@ for (const mode of [
     const { descriptor, request, provider } = fixture();
     const owned = ownedBrowser(mode);
     await assert.rejects(
-      verifyPartayLogin(descriptor, request, provider, {
+      verifyApprovedLogin(APPROVED_TARGET, descriptor, request, provider, {
         ...owned,
         timeoutMs: 2000,
       }),
@@ -167,7 +171,7 @@ for (const mode of [
     );
     assert.equal(owned.contextClosed, true);
     assert.equal(owned.browserClosed, true);
-    assert.deepEqual(owned.requests, [PARTAY_LOGIN_URL]);
+    assert.deepEqual(owned.requests, [APPROVED_TARGET.url]);
     await assertDisposed(provider, request);
   });
 }
@@ -179,7 +183,7 @@ test("cancellation during login closes browser and disposes provider", async () 
     controller.abort();
   });
   await assert.rejects(
-    verifyPartayLogin(descriptor, request, provider, {
+    verifyApprovedLogin(APPROVED_TARGET, descriptor, request, provider, {
       ...owned,
       signal: controller.signal,
     }),
@@ -203,7 +207,7 @@ test("timeout during login closes browser and disposes provider", async () => {
   const { descriptor, request, provider } = fixture();
   const owned = ownedBrowser("waiting");
   await assert.rejects(
-    verifyPartayLogin(descriptor, request, provider, {
+    verifyApprovedLogin(APPROVED_TARGET, descriptor, request, provider, {
       ...owned,
       timeoutMs: 2000,
     }),
@@ -236,7 +240,7 @@ for (const fault of [
         ...descriptor,
         environment: {
           ...descriptor.environment,
-          initialTargetUrl: `${PARTAY_LOGIN_URL}?unapproved=1`,
+          initialTargetUrl: `${APPROVED_TARGET.url}?unapproved=1`,
         },
       };
     if (fault === "scope")
@@ -262,7 +266,7 @@ for (const fault of [
       provider.dispose();
     }
     await assert.rejects(
-      verifyPartayLogin(descriptor, request, injected, {
+      verifyApprovedLogin(APPROVED_TARGET, descriptor, request, injected, {
         signal: controller.signal,
         launchBrowser: () => {
           launches += 1;
@@ -287,7 +291,7 @@ test("late browser acquisition after cancellation is still closed", async () => 
   const controller = new AbortController();
   let browser: Browser | undefined;
   await assert.rejects(
-    verifyPartayLogin(descriptor, request, provider, {
+    verifyApprovedLogin(APPROVED_TARGET, descriptor, request, provider, {
       signal: controller.signal,
       launchBrowser: async (timeout) => {
         controller.abort();
@@ -306,7 +310,7 @@ test("late browser acquisition after cancellation is still closed", async () => 
 test("launcher failure is sanitized and disposes input", async () => {
   const { descriptor, request, provider } = fixture();
   await assert.rejects(
-    verifyPartayLogin(descriptor, request, provider, {
+    verifyApprovedLogin(APPROVED_TARGET, descriptor, request, provider, {
       launchBrowser: () => Promise.reject(new Error(canary.password)),
     }),
     (error) => assertFailure(error, "browser-startup", "not-acquired"),
@@ -519,7 +523,7 @@ for (const fault of ["context", "browser", "both"]) {
       const started = Date.now();
       try {
         await assert.rejects(
-          verifyPartayLogin(descriptor, request, provider, {
+          verifyApprovedLogin(APPROVED_TARGET, descriptor, request, provider, {
             signal: controller.signal,
             timeoutMs: 2000,
             launchBrowser: async (timeout) => {

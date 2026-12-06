@@ -35,15 +35,15 @@ export type {
   SecretReference,
 } from "../input-preparation";
 export {
-  verifyPartayLogin,
-  promptAndVerifyPartayLogin,
-  PARTAY_LOGIN_URL,
-  partayLoginFailureReport,
-} from "../customer-login/partay";
+  verifyApprovedLogin,
+  promptAndVerifyApprovedLogin,
+  approvedLoginFailureReport,
+} from "../customer-login/approved-login";
 export type { RuntimeLoginBrowserOptions } from "../execution/runtime-login-browser";
 export type {
-  PartayLoginOptions,
-  PartayLoginResult,
-} from "../customer-login/partay";
-export { PARTAY_AUTHENTICATION_ONLY_POLICY } from "../customer-login/authentication-only";
+  ApprovedLoginTarget,
+  ApprovedLoginOptions,
+  ApprovedLoginResult,
+} from "../customer-login/approved-login";
+export { APPROVED_AUTHENTICATION_ONLY_POLICY } from "../customer-login/authentication-only";
 export type { AuthenticationOnlyBinding } from "../customer-login/authentication-only";
