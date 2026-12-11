@@ -19,6 +19,7 @@ import path from "node:path";
 import { test } from "node:test";
 import {
   createStarter,
+  readPnpmLockAsNpmLock,
   sha256,
   starterDependencyGraph,
   starterLockPackages,
@@ -491,9 +492,7 @@ test("the starter built from this repository's lock needs nothing from GitHub Pa
     dependencies: Record<string, string>;
     devDependencies: Record<string, string>;
   };
-  const lock = JSON.parse(
-    readFileSync(path.join(root, "package-lock.json"), "utf8"),
-  ) as { packages: Record<string, { resolved?: string } | undefined> };
+  const lock = readPnpmLockAsNpmLock(path.join(root, "pnpm-lock.yaml"));
   assert.ok("@pamirascent/code-governance" in manifest.devDependencies);
   const graph = starterDependencyGraph(manifest, lock.packages);
   assert.equal("@pamirascent/code-governance" in graph.devDependencies, false);

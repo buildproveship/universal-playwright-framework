@@ -25,11 +25,7 @@ export async function withIsolatedReviewedPackage<T>(
     const manifest = JSON.parse(
       readFileSync(path.join(sourceRoot, "package.json"), "utf8"),
     ) as { files: string[] };
-    for (const name of [
-      "package.json",
-      "package-lock.json",
-      ...manifest.files,
-    ]) {
+    for (const name of ["package.json", "pnpm-lock.yaml", ...manifest.files]) {
       const source = path.join(sourceRoot, name);
       if (existsSync(source))
         cpSync(source, path.join(isolated, name), {
@@ -37,13 +33,12 @@ export async function withIsolatedReviewedPackage<T>(
           dereference: true,
         });
     }
-    // The package's dependencies can be hoisted in a tarball consumer.
-    const dependencies = path.dirname(
-      path.dirname(runtimePackagePath("playwright")),
-    );
+    const dependencies = existsSync(path.join(sourceRoot, "node_modules"))
+      ? path.join(sourceRoot, "node_modules")
+      : path.dirname(path.dirname(runtimePackagePath("playwright")));
     cpSync(dependencies, path.join(isolated, "node_modules"), {
       recursive: true,
-      dereference: true,
+      dereference: !existsSync(path.join(dependencies, ".pnpm")),
     });
     assert.notEqual(realpathSync(isolated), realpathSync(sourceRoot));
     return await use(isolated);
@@ -65,10 +60,12 @@ export function assertOriginalReviewUnaffected(
   original: Buffer,
 ): void {
   const shared = relativePath.startsWith("node_modules/")
-      ? path.join(
-          path.dirname(path.dirname(runtimePackagePath("playwright"))),
-          relativePath.slice("node_modules/".length),
-        )
+      ? existsSync(path.join(sourceRoot, "node_modules"))
+        ? path.join(sourceRoot, relativePath)
+        : path.join(
+            path.dirname(path.dirname(runtimePackagePath("playwright"))),
+            relativePath.slice("node_modules/".length),
+          )
       : path.join(sourceRoot, relativePath),
     copied = path.join(isolated, relativePath);
   const sharedStat = statSync(shared),

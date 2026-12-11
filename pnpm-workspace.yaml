@@ -1,0 +1,13 @@
+verifyDepsBeforeRun: false
+
+publicHoistPattern:
+  - "*eslint*"
+  - "*prettier*"
+  - "playwright"
+
+overrides:
+  "@cucumber/cucumber>glob": "14.0.4"
+  "minimatch@>=9": "11.0.5"
+
+minimumReleaseAgeExclude:
+  - "@pamirascent/code-governance@14.19.0"

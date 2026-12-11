@@ -46,7 +46,7 @@ test("no tracked file names the old shared-config package or its old tool names"
       "--",
       ".",
       ":(exclude,glob)**/CHANGELOG.md",
-      ":(exclude,glob)**/package-lock.json",
+      ":(exclude,glob)**/pnpm-lock.yaml",
       ":!docs/history",
       ":!scripts/npm-scope.test.ts",
     ],
