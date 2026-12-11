@@ -14,6 +14,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { parseAllDocuments } from "yaml";
 import { resolvePackedTarball } from "./npm-pack-metadata";
 import { resolveGitExecutable } from "./check-typescript-source-policy";
 
@@ -57,6 +58,8 @@ interface PackageMetadata {
 interface LockMetadata {
   name: string;
   version: string;
+  lockfileVersion?: number;
+  requires?: boolean;
   packages: Record<string, unknown>;
 }
 /** Repository tooling that the starter does not use and that lives in an authenticated registry. */
@@ -165,18 +168,132 @@ function requireEmptyDirectory(directory: string): void {
       );
   } else mkdirSync(directory); // Parent must already exist; never recursively create arbitrary paths.
 }
+function npmCliPath(): string {
+  const fromEnv = process.env.npm_execpath;
+  if (
+    fromEnv &&
+    path.isAbsolute(fromEnv) &&
+    /\bnpm-cli\.c?js$/.test(fromEnv) &&
+    lstatSync(fromEnv, { throwIfNoEntry: false })?.isFile()
+  )
+    return fromEnv;
+  const sibling = path.join(
+    path.dirname(process.execPath),
+    "../lib/node_modules/npm/bin/npm-cli.js",
+  );
+  if (lstatSync(sibling, { throwIfNoEntry: false })?.isFile()) return sibling;
+  throw new Error("Unable to locate npm CLI next to Node executable");
+}
+
 function runNpm(args: string[], cwd: string): string {
-  const cli = process.env.npm_execpath;
-  if (!cli || !path.isAbsolute(cli) || !lstatSync(cli).isFile())
-    throw new Error(
-      "Run this command through npm run starter so the installed npm CLI is explicit",
-    );
-  return execFileSync(process.execPath, [cli, ...args], {
+  return execFileSync(process.execPath, [npmCliPath(), ...args], {
     cwd,
     encoding: "utf8",
     timeout: 180_000,
     maxBuffer: 8 * 1024 * 1024,
   });
+}
+
+function splitPnpmKey(key: string): [string, string] | undefined {
+  const bare = key.replace(/\(.*$/, "");
+  const at = bare.lastIndexOf("@");
+  if (at <= 0) return undefined;
+  return [bare.slice(0, at), bare.slice(at + 1)];
+}
+
+function cleanPnpmDeps(
+  deps: Record<string, string> | undefined,
+): Record<string, string> | undefined {
+  if (!deps) return undefined;
+  const result: Record<string, string> = {};
+  for (const [name, ver] of Object.entries(deps)) {
+    result[name] = ver.replace(/\(.*$/, "");
+  }
+  return Object.keys(result).length > 0 ? result : undefined;
+}
+
+/** Converts a committed pnpm-lock.yaml into an npm v3 lock metadata structure for offline customer starters. */
+export function readPnpmLockAsNpmLock(lockPath: string): LockMetadata {
+  interface PnpmDoc {
+    importers?: Record<
+      string,
+      Record<string, Record<string, { version?: string }>>
+    >;
+    packages?: Record<
+      string,
+      {
+        resolution?: { integrity?: string; tarball?: string };
+        engines?: unknown;
+      }
+    >;
+    snapshots?: Record<
+      string,
+      {
+        dependencies?: Record<string, string>;
+        optionalDependencies?: Record<string, string>;
+      }
+    >;
+  }
+  const docs = parseAllDocuments(readFileSync(lockPath, "utf8")).map(
+    (doc) => doc.toJSON() as PnpmDoc | null,
+  );
+  const doc = docs.find((d) => d?.importers?.["."]?.dependencies && d.packages);
+  if (!doc?.packages || !doc.importers?.["."])
+    throw new Error(`${lockPath} missing importers or packages`);
+  const packages: Record<string, unknown> = { "": {} };
+  const snapshotGraph = doc.snapshots ?? {};
+  const addEntry = (installPath: string, name: string, rawVersion: string) => {
+    const version = rawVersion.replace(/\(.*$/, "");
+    const pkgKey = `${name}@${version}`;
+    const pkgInfo = doc.packages?.[pkgKey];
+    const snapKey =
+      rawVersion !== version && `${name}@${rawVersion}` in snapshotGraph
+        ? `${name}@${rawVersion}`
+        : Object.keys(snapshotGraph).find(
+            (k) => k === pkgKey || k.startsWith(`${pkgKey}(`),
+          );
+    const snap = snapKey ? snapshotGraph[snapKey] : undefined;
+    const shortName = name.includes("/") ? name.split("/")[1] : name;
+    const resolved =
+      pkgInfo?.resolution?.tarball ??
+      `https://registry.npmjs.org/${name}/-/${shortName}-${version}.tgz`;
+    const entry: Record<string, unknown> = {
+      version,
+      resolved,
+    };
+    if (pkgInfo?.resolution?.integrity)
+      entry.integrity = pkgInfo.resolution.integrity;
+    const deps = cleanPnpmDeps(snap?.dependencies);
+    if (deps) entry.dependencies = deps;
+    const optDeps = cleanPnpmDeps(snap?.optionalDependencies);
+    if (optDeps) entry.optionalDependencies = optDeps;
+    if (pkgInfo?.engines) entry.engines = pkgInfo.engines;
+    packages[installPath] = entry;
+  };
+  const rootImporter = doc.importers["."];
+  for (const section of [
+    "dependencies",
+    "devDependencies",
+    "optionalDependencies",
+  ]) {
+    for (const [name, meta] of Object.entries(rootImporter[section] ?? {})) {
+      if (typeof meta.version === "string")
+        addEntry(`node_modules/${name}`, name, meta.version);
+    }
+  }
+  for (const key of Object.keys(doc.packages)) {
+    const parsed = splitPnpmKey(key);
+    if (!parsed) continue;
+    const [name, version] = parsed;
+    const directPath = `node_modules/${name}`;
+    const existing = packages[directPath] as { version?: string } | undefined;
+    if (!existing) {
+      addEntry(directPath, name, version);
+    } else if (existing.version !== version) {
+      addEntry(`node_modules/.pnpm/${key}/node_modules/${name}`, name, version);
+    }
+  }
+  return { name: PACKAGE, version: "0.0.0", packages };
 }
 
 /** Builds a private artifact from a clean, committed revision. No registry publication. */
@@ -255,7 +372,9 @@ export function buildStarter(output: string): {
     // Adopt exact existing locked dependency graph, including dev tools. No resolver or "latest" fetch.
     // The repository's own lint settings are left out: the starter has no lint script, and the package
     // comes from GitHub Packages, which a customer machine cannot read without a token.
-    const lock = json(path.join(snapshot, "package-lock.json")) as LockMetadata;
+    const lock = readPnpmLockAsNpmLock(path.join(snapshot, "pnpm-lock.yaml"));
+    lock.lockfileVersion = 3;
+    lock.requires = true;
     const { devDependencies, packages } = starterDependencyGraph(
       original,
       lock.packages,

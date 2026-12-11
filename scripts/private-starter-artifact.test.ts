@@ -33,8 +33,11 @@ test(
       const receipt = buildStarter(artifact);
       const demo = path.join(directory, "demo");
       createStarter(artifact, demo, "demo", receipt.manifestSha256);
-      const npmCli = process.env.npm_execpath;
-      assert.ok(npmCli, "Invoke using npm run verify:private-starter");
+      const npmCli = path.join(
+        path.dirname(process.execPath),
+        "../lib/node_modules/npm/bin/npm-cli.js",
+      );
+      assert.ok(existsSync(npmCli), "npm CLI expected next to node executable");
       const setup = spawnSync(process.execPath, [npmCli, "run", "setup"], {
         cwd: demo,
         env: process.env,
