@@ -15,6 +15,7 @@ export default defineConfig(
       "./tsconfig.cucumber.json",
       "./tsconfig.tools.json",
       "./tests/readiness/tsconfig.json",
+      "./tests/unit/tsconfig.json",
       "./starter/tsconfig.json",
     ],
   }),

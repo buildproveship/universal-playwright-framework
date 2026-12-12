@@ -48,6 +48,38 @@
       "reason": "published export for the test-data-restore v1 contract in package.json; consumers import this path"
     },
     {
+      "path": "src/config/v1.ts",
+      "reason": "published export ./config/v1 in package.json; consumers import this path"
+    },
+    {
+      "path": "src/sharding/v1.ts",
+      "reason": "published export ./sharding/v1 in package.json; consumers import this path"
+    },
+    {
+      "path": "src/matrix/v1.ts",
+      "reason": "published export ./matrix/v1 in package.json; consumers import this path"
+    },
+    {
+      "path": "src/identity/v1.ts",
+      "reason": "published export ./identity/v1 in package.json; consumers import this path"
+    },
+    {
+      "path": "src/inventory/v1.ts",
+      "reason": "published export ./inventory/v1 in package.json; consumers import this path"
+    },
+    {
+      "path": "src/local-report/v1.ts",
+      "reason": "published export ./local-report/v1 in package.json; consumers import this path"
+    },
+    {
+      "path": "src/data-provider/v1.ts",
+      "reason": "published export ./data-provider/v1 in package.json; consumers import this path"
+    },
+    {
+      "path": "src/connector/v1.ts",
+      "reason": "published export ./connector/v1 in package.json; consumers import this path"
+    },
+    {
       "path": "fixtures/adapter/v1-compatible.json",
       "reason": "contract fixture for the published adapter v1 schema, asserted by adapter-contract tests"
     },

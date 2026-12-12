@@ -1,5 +1,27 @@
 # Changelog
 
+## Unreleased
+
+### Breaking / Packaging
+
+- RRDPLAT-317: `@cucumber/cucumber` moved from `dependencies` to `peerDependencies` (`^13.0.0`, tested with `13.3.0` in `devDependencies`) so consumer repositories keep a single Cucumber step/hook registry. Consumers must provide `@cucumber/cucumber@^13.0.0` alongside `@buildproveship/playwright-framework`.
+- RRDPLAT-562: Updated `.npmrc` so `@pamirascent` resolves from `https://registry.npmjs.org` (`@pamirascent/code-governance@^14.31.0`), adopted `p-queue` + `p-retry` for execution orchestration, decomposed `src/execution/index.ts`, `src/adapter/v2.ts`, `src/input-preparation/index.ts`, and `src/validation/feature-validator.ts` into `<350` LOC modules, and adopted Vitest for unit tests.
+
+### Added
+
+- BPSRUN-34: Standalone core dependency boundary audit (`src/boundaries/core-boundary.ts`, `scripts/check-core-boundary.ts`) and `docs/contributor-rules.md`.
+- BPSRUN-38: Multi-environment standalone runner and safe credential resolution (`./config/v1`).
+- BPSRUN-39: Pilot logical-run idempotency coordinator and auth-only classification (`./adapter/pilot-contract/v1`).
+- BPSRUN-40: Opt-in portal connector with atomic outage spooling (`./connector/v1`), off by default.
+- BPSRUN-41: Pluggable `TestDataProvider` v1 contract, conformance suite, and built-in deterministic factories (`./data-provider/v1`).
+- BPSRUN-42: Declarative public API surface contract (`public-api-surface.json`, `scripts/check-public-api.ts`) verified in CI without ReleaseReady access.
+- BPSRUN-44: Hosted check unavailability helper (`reportUnavailableCheck`) and `docs/quality-checks-runbook.md`.
+- BPSRUN-45: Permanent source test IDs across Gherkin (`@scenario-id=`) and Playwright (`rr-id` annotation) (`./identity/v1`).
+- BPSRUN-46: Local run records, content-hashed evidence capture, header/field redaction, and self-contained HTML reports (`./local-report/v1`).
+- BPSRUN-47: Framework-native test inventory, dependency-aware revisions, commit diffing, and `source-tests/v2` export (`./inventory/v1`).
+- BPSRUN-108: Historical duration-balanced CI sharding and strict shard result merging (`./sharding/v1`).
+- BPSRUN-109: Network throttling, geolocation, timezone, and locale matrix runner profiles (`./matrix/v1`).
+
 ## 4.1.0 - 2026-12-06
 
 ### Changed

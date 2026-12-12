@@ -1,0 +1,95 @@
+{
+  "schemaVersion": 1,
+  "requiredPeerDependencies": {
+    "@cucumber/cucumber": "^13.0.0"
+  },
+  "forbiddenRuntimePrefixes": ["@buildproveship/"],
+  "exports": {
+    ".": [
+      "BasePage",
+      "BaseComponent",
+      "executeAdapter",
+      "InMemoryRuntimeSecretProvider",
+      "prepareScenarioInputs",
+      "validateFeatureFile",
+      "waitForVisible"
+    ],
+    "./adapter/v1": ["executeAdapter"],
+    "./data-references/v1": [
+      "reviewDataReferences",
+      "verifyDataReferenceBinding"
+    ],
+    "./adapter/v2": [
+      "executeOwnedLocalAdapter",
+      "executeOwnedLocalAdapterWithDiagnostics",
+      "getOwnedLocalReview",
+      "validateOwnedLocalEvidence"
+    ],
+    "./runtime-login/v1": [
+      "InMemoryRuntimeSecretProvider",
+      "consumeRuntimeLoginInputs",
+      "verifyApprovedLogin",
+      "promptAndVerifyApprovedLogin",
+      "APPROVED_AUTHENTICATION_ONLY_POLICY"
+    ],
+    "./adapter/imported-v1": [
+      "getImportedImplementationReview",
+      "importedRequestJsonSchema",
+      "importedResultJsonSchema"
+    ],
+    "./test-data-restore/v1": ["restoreAfterScenario", "readRestoreSettings"],
+    "./config/v1": [
+      "resolveEnvironmentConfig",
+      "resolveAuthCredentials",
+      "executeStandaloneSuite",
+      "redactSecrets"
+    ],
+    "./sharding/v1": [
+      "planBalancedShards",
+      "mergeShardResults",
+      "updateDurationHistory"
+    ],
+    "./matrix/v1": [
+      "NETWORK_PRESETS",
+      "buildMatrixProfiles",
+      "toPlaywrightContextOptions",
+      "applyNetworkProfile",
+      "tagResultWithMatrixProfile"
+    ],
+    "./identity/v1": [
+      "extractGherkinTestIdentities",
+      "extractPlaywrightTestIdentities",
+      "validateProjectTestIds",
+      "mintTestId"
+    ],
+    "./inventory/v1": [
+      "generateTestInventory",
+      "compareInventories",
+      "toSourceTestsV2Import"
+    ],
+    "./local-report/v1": [
+      "createLocalRunRecord",
+      "writeLocalRunReport",
+      "saveEvidenceArtifact",
+      "redactRecordData",
+      "reportUnavailableCheck"
+    ],
+    "./data-provider/v1": [
+      "PROVIDER_CONTRACT_VERSION",
+      "createBuiltInDataFactory",
+      "withTestData",
+      "runTestDataProviderConformance",
+      "createTdmProviderAdapter"
+    ],
+    "./connector/v1": [
+      "createPortalConnector",
+      "readConnectorConfig",
+      "classifyReviewStates"
+    ],
+    "./adapter/pilot-contract/v1": [
+      "PilotRunCoordinator",
+      "classifyAuthOnlyOutcome",
+      "describePilotContractStatus"
+    ]
+  }
+}

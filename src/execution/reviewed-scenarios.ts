@@ -8,7 +8,17 @@ import {
 import type { ScenarioApproval } from "../validation/scenario-selector";
 import type { ReviewedFixtureFieldPolicy } from "../input-preparation";
 
-export const REPOSITORY_ROOT = path.resolve(__dirname, "../../../..");
+function resolveRepositoryRoot(startDir: string): string {
+  for (const relative of ["../../../..", "../.."]) {
+    const candidate = path.resolve(startDir, relative);
+    if (existsSync(path.join(candidate, "cucumber-execution.json"))) {
+      return candidate;
+    }
+  }
+  return path.resolve(startDir, "../../../..");
+}
+
+export const REPOSITORY_ROOT = resolveRepositoryRoot(__dirname);
 export const REVIEWED_FEATURE_PATH =
   "fixtures/execution/reviewed-scenarios.feature";
 export const INPUT_FIXTURE_PATH = "fixtures/execution/approved-inputs.json";
@@ -17,7 +27,7 @@ export const REVIEWED_SOURCE_REVISION = "rr207-synthetic-source-2";
 const REVIEWED_FEATURE_REVISION =
   "8abf6f3bbe87011a681f2a6468e27004b133967fa1ea98bcc60debbbe7c7e41f";
 export const REVIEWED_IMPLEMENTATION_REVISION =
-  "3a69c2e382d29159ae7f58a79f231daf57b9c11baaf7f5a2a7ac852c0a409422";
+  "0560d89b88f5ce7976f9e10e42658be9ac3685fa63db67d2139fe16b82315595";
 
 const stepManifest: ReviewedStepManifest = {
   implementationRevision: REVIEWED_IMPLEMENTATION_REVISION,
@@ -124,6 +134,8 @@ const RUNTIME_DEPENDENCIES = [
   "@cucumber/cucumber-expressions",
   "@cucumber/gherkin",
   "@playwright/test",
+  "p-queue",
+  "p-retry",
   "playwright",
   "playwright-core",
   "zod",
@@ -156,9 +168,14 @@ export function runtimePackagePath(name: string): string {
 export function runtimeManifestDigestInput(): string {
   const manifest = JSON.parse(
     readFileSync(path.join(REPOSITORY_ROOT, "package.json"), "utf8"),
-  ) as { dependencies?: unknown; exports?: unknown };
+  ) as {
+    dependencies?: unknown;
+    peerDependencies?: unknown;
+    exports?: unknown;
+  };
   return JSON.stringify({
     dependencies: manifest.dependencies,
+    peerDependencies: manifest.peerDependencies,
     exports: manifest.exports,
   });
 }
@@ -170,9 +187,19 @@ export function calculateReviewedImplementationRevision(): string {
     "tsconfig.cucumber.json",
     "src/adapter/v1.ts",
     "src/adapter/v2.ts",
+    "src/adapter/v2-schemas.ts",
+    "src/adapter/v2-report-schemas.ts",
+    "src/adapter/v2-validation.ts",
     "dist/cucumber/src/adapter/v2.js",
+    "dist/cucumber/src/adapter/v2-schemas.js",
+    "dist/cucumber/src/adapter/v2-report-schemas.js",
+    "dist/cucumber/src/adapter/v2-validation.js",
     "dist/cucumber/src/adapter/v1.js",
     "src/execution/index.ts",
+    "src/execution/types.ts",
+    "src/execution/options.ts",
+    "src/execution/scenario-worker.ts",
+    "src/execution/attempt-runner.ts",
     "src/execution/fixture-server.ts",
     "src/execution/process-control.ts",
     "src/execution/cucumber-report.ts",
@@ -189,12 +216,22 @@ export function calculateReviewedImplementationRevision(): string {
     "features/execution/support/world.ts",
     "features/support/step-timeout.ts",
     "src/input-preparation/index.ts",
+    "src/input-preparation/types.ts",
+    "src/input-preparation/schemas.ts",
+    "src/input-preparation/policy-check.ts",
     "src/input-preparation/data-references.ts",
     "src/input-preparation/runtime-login.ts",
     "src/input-preparation/operator-prompt.ts",
     "src/validation/feature-validator.ts",
+    "src/validation/feature-types.ts",
+    "src/validation/feature-io.ts",
+    "src/validation/feature-limits.ts",
     "src/validation/scenario-selector.ts",
     "dist/cucumber/src/execution/index.js",
+    "dist/cucumber/src/execution/types.js",
+    "dist/cucumber/src/execution/options.js",
+    "dist/cucumber/src/execution/scenario-worker.js",
+    "dist/cucumber/src/execution/attempt-runner.js",
     "dist/cucumber/src/execution/fixture-server.js",
     "dist/cucumber/src/execution/process-control.js",
     "dist/cucumber/src/execution/cucumber-report.js",
@@ -209,10 +246,16 @@ export function calculateReviewedImplementationRevision(): string {
     "dist/cucumber/src/reporting/index.js",
     "dist/cucumber/src/reporting/output.js",
     "dist/cucumber/src/input-preparation/index.js",
+    "dist/cucumber/src/input-preparation/types.js",
+    "dist/cucumber/src/input-preparation/schemas.js",
+    "dist/cucumber/src/input-preparation/policy-check.js",
     "dist/cucumber/src/input-preparation/data-references.js",
     "dist/cucumber/src/input-preparation/runtime-login.js",
     "dist/cucumber/src/input-preparation/operator-prompt.js",
     "dist/cucumber/src/validation/feature-validator.js",
+    "dist/cucumber/src/validation/feature-types.js",
+    "dist/cucumber/src/validation/feature-io.js",
+    "dist/cucumber/src/validation/feature-limits.js",
     "dist/cucumber/src/validation/scenario-selector.js",
     "dist/cucumber/features/execution/steps.js",
     "dist/cucumber/features/execution/support/hooks.js",
@@ -245,17 +288,28 @@ function dependenciesMatchPackage(): boolean {
   try {
     const manifest = JSON.parse(
       readFileSync(path.join(REPOSITORY_ROOT, "package.json"), "utf8"),
-    ) as { dependencies: Record<string, string> };
+    ) as {
+      dependencies: Record<string, string>;
+      peerDependencies?: Record<string, string>;
+    };
     return RUNTIME_DEPENDENCIES.every((name) => {
+      const installed = JSON.parse(
+        readFileSync(runtimePackagePath(name), "utf8"),
+      ) as { version?: string };
+      if (name === "@cucumber/cucumber") {
+        const peerRange = manifest.peerDependencies?.[name];
+        return (
+          peerRange === "^13.0.0" &&
+          typeof installed.version === "string" &&
+          /^13\.\d+\.\d+$/.test(installed.version)
+        );
+      }
       const pinnedVersion =
         manifest.dependencies[
           name === "playwright" || name === "playwright-core"
             ? "@playwright/test"
             : name
         ];
-      const installed = JSON.parse(
-        readFileSync(runtimePackagePath(name), "utf8"),
-      ) as { version?: string };
       return (
         typeof pinnedVersion === "string" && installed.version === pinnedVersion
       );

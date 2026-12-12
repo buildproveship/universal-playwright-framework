@@ -229,7 +229,7 @@ it("requires explicit comparators at the source-policy and preparation sort site
   for (const [relativePath, expectedCount] of [
     ["scripts/check-typescript-source-policy.ts", 1],
     ["features/input-preparation/data-reference.steps.ts", 1],
-    ["src/input-preparation/index.ts", 2],
+    ["src/input-preparation/policy-check.ts", 2],
   ] as const) {
     const source = ts.createSourceFile(
       relativePath,
