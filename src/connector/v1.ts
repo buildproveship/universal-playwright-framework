@@ -90,6 +90,7 @@ export function createPortalConnector(config: ConnectorConfig) {
     typeof config.token === "string" &&
     config.token.length > 0;
   let endpoint = "";
+  let projectPrefix = "";
   if (active) {
     let parsedEndpoint: URL;
     try {
@@ -103,6 +104,14 @@ export function createPortalConnector(config: ConnectorConfig) {
       );
     }
     endpoint = parsedEndpoint.href.replace(/\/+$/, "");
+    if (config.projectId !== undefined) {
+      if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(config.projectId)) {
+        throw new Error(
+          "Portal connector projectId must be a valid single path segment identifier",
+        );
+      }
+      projectPrefix = `/projects/${encodeURIComponent(config.projectId)}`;
+    }
   }
   const token = config.token ?? "";
   const transport = config.transport ?? defaultFetchTransport();
@@ -159,10 +168,9 @@ export function createPortalConnector(config: ConnectorConfig) {
       inventory: SourceTestsV2ImportPayload,
       signal?: AbortSignal,
     ): Promise<SubmissionOutcome> {
-      const prefix = config.projectId ? `/projects/${config.projectId}` : "";
       return submit(
         "inventory",
-        `${prefix}/source-tests/v2/import`,
+        `${projectPrefix}/source-tests/v2/import`,
         inventory,
         signal,
       );
@@ -174,7 +182,6 @@ export function createPortalConnector(config: ConnectorConfig) {
         readonly signal?: AbortSignal;
       },
     ): Promise<SubmissionOutcome> {
-      const prefix = config.projectId ? `/projects/${config.projectId}` : "";
       const reviewClassification = options?.approvedRevisions
         ? classifyReviewStates(record.results, options.approvedRevisions)
         : record.results.map((item) => ({
@@ -186,7 +193,7 @@ export function createPortalConnector(config: ConnectorConfig) {
           }));
       return submit(
         "run-record",
-        `${prefix}/runs/local-records`,
+        `${projectPrefix}/runs/local-records`,
         { record, reviewClassification },
         options?.signal,
       );

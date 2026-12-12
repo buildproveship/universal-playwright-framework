@@ -219,4 +219,60 @@ describe("BPSRUN-40 optional portal connector", () => {
     expect(states[1].reviewStatus).toBe("unreviewed");
     expect(states[1].acceptedForRelease).toBe(false);
   });
+
+  it("rejects unsafe projectId identifiers and dot-segment spool endpointPaths", async () => {
+    for (const badId of ["../admin", "proj/sub", "proj?a=1", "proj#frag"]) {
+      expect(() =>
+        createPortalConnector({
+          enabled: true,
+          endpoint: "https://portal.example.test",
+          token: "SYNTHETIC_PROJECT_TOKEN",
+          projectId: badId,
+        }),
+      ).toThrow(/projectId/i);
+    }
+
+    const spoolDir = mkdtempSync(path.join(tmpdir(), "upf-spool-path-"));
+    try {
+      const badPaths = [
+        "/../admin",
+        "/api/./runs",
+        "/%2e%2e/admin",
+        "/runs?foo=bar",
+      ];
+      badPaths.forEach((endpointPath, idx) => {
+        writeFileSync(
+          path.join(spoolDir, `170000000000${String(idx)}-bad.json`),
+          JSON.stringify({
+            schemaVersion: 1,
+            id: `170000000000${String(idx)}-bad`,
+            kind: "run-record",
+            endpointPath,
+            payload: {},
+            createdAt: "2026-12-12T00:00:00Z",
+          }),
+          "utf8",
+        );
+      });
+      let sent = 0;
+      const connector = createPortalConnector({
+        enabled: true,
+        endpoint: "https://portal.example.test",
+        token: "SYNTHETIC_PROJECT_TOKEN",
+        spoolDir,
+        transport: () => {
+          sent += 1;
+          return Promise.resolve({ ok: true, status: 200 });
+        },
+      });
+      const flushed = await connector.flushSpool();
+      expect(flushed).toEqual({
+        flushedCount: 0,
+        remainingCount: badPaths.length,
+      });
+      expect(sent).toBe(0);
+    } finally {
+      rmSync(spoolDir, { recursive: true, force: true });
+    }
+  });
 });

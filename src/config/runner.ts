@@ -118,7 +118,7 @@ async function runAttemptWithDeadline(options: {
     };
     parentSignal?.addEventListener("abort", onParentAbort, { once: true });
     timer = setTimeout(() => {
-      deadlineError = new Error(
+      deadlineError = new pRetry.AbortError(
         `Test '${spec.id}' timed out after ${String(environment.timeoutMs)}ms`,
       );
       reject(deadlineError);

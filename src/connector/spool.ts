@@ -13,17 +13,53 @@ import path from "node:path";
 import pRetry from "p-retry";
 import { z } from "zod";
 
+function isSafeSpoolEndpointPath(value: string): boolean {
+  if (
+    !value.startsWith("/") ||
+    value.startsWith("//") ||
+    value.includes("\\") ||
+    value.includes("?") ||
+    value.includes("#")
+  ) {
+    return false;
+  }
+  const segments = value.slice(1).split("/");
+  if (segments.some((segment) => segment.length === 0)) {
+    return false;
+  }
+  try {
+    for (const segment of segments) {
+      const decoded = decodeURIComponent(segment);
+      if (
+        decoded === "." ||
+        decoded === ".." ||
+        decoded.includes("/") ||
+        decoded.includes("\\")
+      ) {
+        return false;
+      }
+    }
+    const parsed = new URL(value, "https://spool.invalid");
+    return (
+      parsed.origin === "https://spool.invalid" &&
+      parsed.pathname === value &&
+      parsed.search === "" &&
+      parsed.hash === ""
+    );
+  } catch {
+    return false;
+  }
+}
+
 const spooledSubmissionSchema = z
   .object({
     schemaVersion: z.literal(1),
     id: z.string().min(1),
     kind: z.enum(["inventory", "run-record"]),
-    endpointPath: z
-      .string()
-      .min(1)
-      .refine((value) => value.startsWith("/") && !value.startsWith("//"), {
-        message: "Spool endpointPath must be a root-relative path",
-      }),
+    endpointPath: z.string().min(1).refine(isSafeSpoolEndpointPath, {
+      message:
+        "Spool endpointPath must be a normalized root-relative path without dot segments",
+    }),
     payload: z.unknown(),
     createdAt: z.string().min(1),
   })

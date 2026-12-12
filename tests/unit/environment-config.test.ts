@@ -166,18 +166,20 @@ describe("BPSRUN-38 standalone environment config and runner", () => {
           "fast-timeout": {
             baseUrl: "http://127.0.0.1:4100",
             timeoutMs: 120,
-            retries: 0,
+            retries: 2,
           },
         },
       },
       "fast-timeout",
     );
     let signalAborted = false;
+    let invocationCount = 0;
     const suite = await executeStandaloneSuite({
       environment: timedConfig,
       tests: [{ id: "slow-1", title: "Exceeds attempt timeout" }],
-      runTest: ({ signal }) =>
-        new Promise<void>((resolve) => {
+      runTest: ({ signal }) => {
+        invocationCount += 1;
+        return new Promise<void>((resolve) => {
           const fallbackTimer = setTimeout(resolve, 1_000);
           signal?.addEventListener(
             "abort",
@@ -188,10 +190,13 @@ describe("BPSRUN-38 standalone environment config and runner", () => {
             },
             { once: true },
           );
-        }),
+        });
+      },
     });
     expect(signalAborted).toBe(true);
+    expect(invocationCount).toBe(1);
     expect(suite.status).toBe("failed");
+    expect(suite.results[0].attempts).toHaveLength(1);
     expect(suite.results[0].attempts[0].errorMessage).toMatch(/timed out/i);
   });
 
