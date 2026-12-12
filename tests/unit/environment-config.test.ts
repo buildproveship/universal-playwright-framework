@@ -157,6 +157,44 @@ describe("BPSRUN-38 standalone environment config and runner", () => {
     expect(suite.blockedRequests).toEqual(["https://evil.example.net/steal"]);
   });
 
+  it("enforces timeoutMs per attempt and aborts attempt signal on deadline", async () => {
+    const timedConfig = resolveEnvironmentConfig(
+      {
+        schemaVersion: 1,
+        defaultEnvironment: "fast-timeout",
+        environments: {
+          "fast-timeout": {
+            baseUrl: "http://127.0.0.1:4100",
+            timeoutMs: 120,
+            retries: 0,
+          },
+        },
+      },
+      "fast-timeout",
+    );
+    let signalAborted = false;
+    const suite = await executeStandaloneSuite({
+      environment: timedConfig,
+      tests: [{ id: "slow-1", title: "Exceeds attempt timeout" }],
+      runTest: ({ signal }) =>
+        new Promise<void>((resolve) => {
+          const fallbackTimer = setTimeout(resolve, 1_000);
+          signal?.addEventListener(
+            "abort",
+            () => {
+              clearTimeout(fallbackTimer);
+              signalAborted = true;
+              resolve();
+            },
+            { once: true },
+          );
+        }),
+    });
+    expect(signalAborted).toBe(true);
+    expect(suite.status).toBe("failed");
+    expect(suite.results[0].attempts[0].errorMessage).toMatch(/timed out/i);
+  });
+
   it("keeps adapter/v2 pilot limits strict for non-loopback or multi-worker requests", async () => {
     const rejected = await executeOwnedLocalAdapter(
       {

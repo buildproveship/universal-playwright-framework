@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 import {
   chmodSync,
-  existsSync,
   lstatSync,
   mkdirSync,
   readdirSync,
@@ -19,7 +18,12 @@ const spooledSubmissionSchema = z
     schemaVersion: z.literal(1),
     id: z.string().min(1),
     kind: z.enum(["inventory", "run-record"]),
-    endpointPath: z.string().min(1),
+    endpointPath: z
+      .string()
+      .min(1)
+      .refine((value) => value.startsWith("/") && !value.startsWith("//"), {
+        message: "Spool endpointPath must be a root-relative path",
+      }),
     payload: z.unknown(),
     createdAt: z.string().min(1),
   })
@@ -35,15 +39,19 @@ export type PortalTransport = (input: {
   readonly signal?: AbortSignal;
 }) => Promise<{ readonly ok: boolean; readonly status: number }>;
 
+function assertRealSpoolDirectory(spoolDir: string): void {
+  const dirStat = lstatSync(spoolDir);
+  if (dirStat.isSymbolicLink() || !dirStat.isDirectory()) {
+    throw new Error(`Spool directory '${spoolDir}' must be a real directory.`);
+  }
+}
+
 export function writeSpoolEntry(
   spoolDir: string,
   entry: Omit<SpooledSubmission, "schemaVersion" | "id" | "createdAt">,
 ): string {
   mkdirSync(spoolDir, { recursive: true, mode: 0o700 });
-  const dirStat = lstatSync(spoolDir);
-  if (dirStat.isSymbolicLink() || !dirStat.isDirectory()) {
-    throw new Error(`Spool directory '${spoolDir}' must be a real directory.`);
-  }
+  assertRealSpoolDirectory(spoolDir);
   if (process.platform !== "win32") {
     chmodSync(spoolDir, 0o700);
   }
@@ -119,8 +127,18 @@ export async function flushSpoolEntries(options: {
   readonly flushedCount: number;
   readonly remainingCount: number;
 }> {
-  if (!existsSync(options.spoolDir)) {
-    return { flushedCount: 0, remainingCount: 0 };
+  try {
+    assertRealSpoolDirectory(options.spoolDir);
+  } catch (error) {
+    if (
+      typeof error === "object" &&
+      error !== null &&
+      "code" in error &&
+      error.code === "ENOENT"
+    ) {
+      return { flushedCount: 0, remainingCount: 0 };
+    }
+    throw error;
   }
   const files = readdirSync(options.spoolDir)
     .filter((name) => name.endsWith(".json") && !name.startsWith("."))
@@ -132,6 +150,10 @@ export async function flushSpoolEntries(options: {
   for (const name of files) {
     const filePath = path.join(options.spoolDir, name);
     try {
+      const fileStat = lstatSync(filePath);
+      if (fileStat.isSymbolicLink() || !fileStat.isFile()) {
+        throw new Error(`Spool entry '${name}' must be a regular file.`);
+      }
       const raw = JSON.parse(readFileSync(filePath, "utf8")) as unknown;
       const entry = spooledSubmissionSchema.parse(raw);
       await sendWithRetry(

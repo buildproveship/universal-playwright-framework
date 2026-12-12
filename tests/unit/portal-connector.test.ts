@@ -9,6 +9,7 @@ import {
   rmSync,
   statSync,
   symlinkSync,
+  writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -158,9 +159,64 @@ describe("BPSRUN-40 optional portal connector", () => {
         await expect(connector.submitRunRecord(record)).rejects.toThrow(
           /real directory/i,
         );
+
+        writeFileSync(
+          path.join(realTarget, "1700000000000-entry.json"),
+          JSON.stringify({
+            schemaVersion: 1,
+            id: "1700000000000-entry",
+            kind: "run-record",
+            endpointPath: "/api/v1/runs",
+            payload: { leaked: true },
+            createdAt: "2026-12-12T00:00:00Z",
+          }),
+          "utf8",
+        );
+        let replayCalled = false;
+        const replayConnector = createPortalConnector({
+          enabled: true,
+          endpoint: "https://portal.example.test",
+          token: "SYNTHETIC_PROJECT_TOKEN",
+          spoolDir: linkPath,
+          transport: () => {
+            replayCalled = true;
+            return Promise.resolve({ ok: true, status: 200 });
+          },
+        });
+        await expect(replayConnector.flushSpool()).rejects.toThrow(
+          /real directory/i,
+        );
+        expect(replayCalled).toBe(false);
       } finally {
         rmSync(root, { recursive: true, force: true });
       }
     });
   }
+
+  it("never treats Object.prototype keys in approvedRevisions as approved revisions", () => {
+    const states = classifyReviewStates(
+      [
+        {
+          testId: "toString",
+          testRevision: "rev-proto",
+          status: "passed",
+        },
+        {
+          testId: "__proto__",
+          testRevision: "rev-proto",
+          status: "passed",
+        },
+        {
+          testId: "constructor",
+          testRevision: "anything",
+          status: "passed",
+        },
+      ],
+      {},
+    );
+    expect(states[0].reviewStatus).toBe("unreviewed");
+    expect(states[0].acceptedForRelease).toBe(false);
+    expect(states[1].reviewStatus).toBe("unreviewed");
+    expect(states[1].acceptedForRelease).toBe(false);
+  });
 });

@@ -80,6 +80,76 @@ export function createGuardedRouteEvaluator(environment: ResolvedEnvironment) {
   };
 }
 
+async function runAttemptWithDeadline(options: {
+  readonly spec: StandaloneTestSpec;
+  readonly attemptNumber: number;
+  readonly environment: ResolvedEnvironment;
+  readonly routeGuard: ReturnType<typeof createGuardedRouteEvaluator>;
+  readonly parentSignal?: AbortSignal;
+  readonly runTest: (context: {
+    readonly test: StandaloneTestSpec;
+    readonly attemptNumber: number;
+    readonly environment: ResolvedEnvironment;
+    readonly routeGuard: ReturnType<typeof createGuardedRouteEvaluator>;
+    readonly signal?: AbortSignal;
+  }) => Promise<void>;
+}): Promise<void> {
+  const {
+    spec,
+    attemptNumber,
+    environment,
+    routeGuard,
+    parentSignal,
+    runTest,
+  } = options;
+  if (parentSignal?.aborted) {
+    throw new pRetry.AbortError("Execution cancelled");
+  }
+  const attemptController = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let onParentAbort: (() => void) | undefined;
+  let deadlineError: Error | undefined;
+
+  const deadlinePromise = new Promise<never>((_resolve, reject) => {
+    onParentAbort = () => {
+      deadlineError = new pRetry.AbortError("Execution cancelled");
+      reject(deadlineError);
+      attemptController.abort();
+    };
+    parentSignal?.addEventListener("abort", onParentAbort, { once: true });
+    timer = setTimeout(() => {
+      deadlineError = new Error(
+        `Test '${spec.id}' timed out after ${String(environment.timeoutMs)}ms`,
+      );
+      reject(deadlineError);
+      attemptController.abort();
+    }, environment.timeoutMs);
+  });
+
+  const testPromise = runTest({
+    test: spec,
+    attemptNumber,
+    environment,
+    routeGuard,
+    signal: attemptController.signal,
+  });
+  void testPromise.catch(() => undefined);
+
+  try {
+    await Promise.race([testPromise, deadlinePromise]);
+    if (deadlineError !== undefined) {
+      throw deadlineError;
+    }
+  } finally {
+    if (timer !== undefined) {
+      clearTimeout(timer);
+    }
+    if (onParentAbort !== undefined) {
+      parentSignal?.removeEventListener("abort", onParentAbort);
+    }
+  }
+}
+
 export async function executeStandaloneSuite(options: {
   readonly environment: ResolvedEnvironment;
   readonly tests: readonly StandaloneTestSpec[];
@@ -130,12 +200,13 @@ export async function executeStandaloneSuite(options: {
               }
               const started = performance.now();
               try {
-                await runTest({
-                  test: spec,
+                await runAttemptWithDeadline({
+                  spec,
                   attemptNumber,
                   environment,
                   routeGuard,
-                  signal,
+                  parentSignal: signal,
+                  runTest,
                 });
                 attempts.push({
                   attemptNumber,
@@ -157,6 +228,9 @@ export async function executeStandaloneSuite(options: {
                   ),
                   errorMessage: redactSecrets(rawMessage, secrets),
                 });
+                if (signal?.aborted && !(error instanceof pRetry.AbortError)) {
+                  throw new pRetry.AbortError("Execution cancelled");
+                }
                 throw error;
               }
             },

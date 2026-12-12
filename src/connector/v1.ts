@@ -62,7 +62,9 @@ export function classifyReviewStates(
   approvedRevisions: Readonly<Record<string, string>>,
 ): ReviewAwareRunResult[] {
   return results.map((item) => {
-    const approved = approvedRevisions[item.testId] === item.testRevision;
+    const approved =
+      Object.prototype.hasOwnProperty.call(approvedRevisions, item.testId) &&
+      approvedRevisions[item.testId] === item.testRevision;
     return {
       testId: item.testId,
       testRevision: item.testRevision,
