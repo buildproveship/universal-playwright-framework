@@ -107,4 +107,59 @@ describe("BPSRUN-39 pilot run contract and logical-run idempotency", () => {
     expect(status.hostedAcceptanceOwner).toBe("RRDPLAT-12");
     expect(status.localProofCertifiesHosted).toBe(false);
   });
+
+  it("caches undefined completion results and prevents cancelled in-flight runs from completing", async () => {
+    const voidCoordinator = new PilotRunCoordinator<void>();
+    let calls = 0;
+    const first = await voidCoordinator.runOnce({
+      runId: "void-run",
+      request: { scenario: "a" },
+      execute: () => {
+        calls += 1;
+        return Promise.resolve(undefined);
+      },
+    });
+    const second = await voidCoordinator.runOnce({
+      runId: "void-run",
+      request: { scenario: "a" },
+      execute: () => {
+        calls += 1;
+        return Promise.resolve(undefined);
+      },
+    });
+    expect(calls).toBe(1);
+    expect(first.outcome).toBe("completed");
+    expect(second).toMatchObject({ outcome: "completed", deduplicated: true });
+
+    const flightCoordinator = new PilotRunCoordinator<{
+      readonly ok: boolean;
+    }>();
+    let releaseWork!: () => void;
+    const pending = flightCoordinator.runOnce({
+      runId: "inflight-cancel",
+      request: { scenario: "a" },
+      execute: () =>
+        new Promise((resolve) => {
+          releaseWork = () => {
+            resolve({ ok: true });
+          };
+        }),
+    });
+    flightCoordinator.cancel("inflight-cancel");
+    releaseWork();
+    const cancelledResult = await pending;
+    expect(cancelledResult).toMatchObject({
+      outcome: "rejected",
+      code: "CANCELLED_NO_REPLAY",
+    });
+    const replayAttempt = await flightCoordinator.runOnce({
+      runId: "inflight-cancel",
+      request: { scenario: "a" },
+      execute: () => Promise.resolve({ ok: true }),
+    });
+    expect(replayAttempt).toMatchObject({
+      outcome: "rejected",
+      code: "CANCELLED_NO_REPLAY",
+    });
+  });
 });

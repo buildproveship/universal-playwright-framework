@@ -92,7 +92,7 @@ export async function readFeatureFile(
     let verifiedPath: string;
     if (descriptorPath) {
       verifiedPath = await realpath(descriptorPath);
-    } else if (process.platform === "darwin") {
+    } else if (process.platform === "darwin" || process.platform === "win32") {
       verifiedPath = await realpath(canonicalPath);
     } else {
       return {

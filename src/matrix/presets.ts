@@ -85,8 +85,17 @@ export interface MatrixProfile {
   readonly locale?: string;
 }
 
-function buildProfileId(parts: readonly (string | undefined)[]): string {
-  const tokens = parts.filter((part): part is string => Boolean(part));
+function buildProfileId(
+  slots: readonly {
+    readonly key: string;
+    readonly value: string | undefined;
+  }[],
+): string {
+  const tokens = slots
+    .filter((slot): slot is { readonly key: string; readonly value: string } =>
+      Boolean(slot.value),
+    )
+    .map((slot) => `${slot.key}=${encodeURIComponent(slot.value)}`);
   return tokens.length > 0 ? tokens.join("|") : "default";
 }
 
@@ -120,10 +129,10 @@ export function buildMatrixProfiles(input: MatrixConfig): MatrixProfile[] {
             : undefined;
           profiles.push({
             profileId: buildProfileId([
-              networkName,
-              geoLabel,
-              timezoneId,
-              locale,
+              { key: "net", value: networkName },
+              { key: "geo", value: geoLabel },
+              { key: "tz", value: timezoneId },
+              { key: "loc", value: locale },
             ]),
             ...(networkName ? { network: NETWORK_PRESETS[networkName] } : {}),
             ...(geolocation ? { geolocation } : {}),

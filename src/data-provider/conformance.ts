@@ -131,44 +131,58 @@ export async function runTestDataProviderConformance(
   }
   checks.push("reserve");
 
-  const statusRes = await provider.status(context, {
-    reservationId: reserved.value.reservationId,
-  });
-  if (
-    statusRes.outcome !== "completed" ||
-    statusRes.value.state !== "reservation"
-  ) {
-    failures.push("status did not return active reservation");
-  } else {
-    checks.push("status");
-  }
+  try {
+    const statusRes = await provider.status(context, {
+      reservationId: reserved.value.reservationId,
+    });
+    if (
+      statusRes.outcome !== "completed" ||
+      statusRes.value.state !== "reservation"
+    ) {
+      failures.push("status did not return active reservation");
+    } else {
+      checks.push("status");
+    }
 
-  const renewRes = await provider.renew(context, {
-    requestId: `conf-renew-${randomUUID()}`,
-    reservationId: reserved.value.reservationId,
-    expiresAt: new Date(Date.now() + 120_000).toISOString(),
-  });
-  const renewOk =
-    provider.capabilities.renewal === "supported"
-      ? renewRes.outcome === "completed"
-      : renewRes.outcome === "rejected" && renewRes.code === "UNSUPPORTED";
-  if (!renewOk) {
-    failures.push("renew behavior mismatched capabilities.renewal");
-  } else {
-    checks.push("renew");
-  }
-
-  const released = await provider.release(context, {
-    requestId: `conf-release-${randomUUID()}`,
-    reservationId: reserved.value.reservationId,
-  });
-  if (
-    released.outcome !== "completed" ||
-    released.value.status !== "released"
-  ) {
-    failures.push("release did not transition reservation to released");
-  } else {
-    checks.push("release");
+    const renewRes = await provider.renew(context, {
+      requestId: `conf-renew-${randomUUID()}`,
+      reservationId: reserved.value.reservationId,
+      expiresAt: new Date(Date.now() + 120_000).toISOString(),
+    });
+    const renewOk =
+      provider.capabilities.renewal === "supported"
+        ? renewRes.outcome === "completed"
+        : renewRes.outcome === "rejected" && renewRes.code === "UNSUPPORTED";
+    if (!renewOk) {
+      failures.push("renew behavior mismatched capabilities.renewal");
+    } else {
+      checks.push("renew");
+    }
+  } catch (error) {
+    failures.push(
+      error instanceof Error ? error.message : "conformance check threw",
+    );
+  } finally {
+    try {
+      const released = await provider.release(context, {
+        requestId: `conf-release-${randomUUID()}`,
+        reservationId: reserved.value.reservationId,
+      });
+      if (
+        released.outcome !== "completed" ||
+        released.value.status !== "released"
+      ) {
+        failures.push("release did not transition reservation to released");
+      } else {
+        checks.push("release");
+      }
+    } catch (error) {
+      failures.push(
+        error instanceof Error
+          ? `release threw: ${error.message}`
+          : "release threw",
+      );
+    }
   }
 
   return {

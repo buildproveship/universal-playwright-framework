@@ -37,7 +37,7 @@ export function writeSpoolEntry(
   spoolDir: string,
   entry: Omit<SpooledSubmission, "schemaVersion" | "id" | "createdAt">,
 ): string {
-  mkdirSync(spoolDir, { recursive: true });
+  mkdirSync(spoolDir, { recursive: true, mode: 0o700 });
   const id = `${String(Date.now())}-${randomUUID()}`;
   const full: SpooledSubmission = {
     schemaVersion: 1,
@@ -47,7 +47,10 @@ export function writeSpoolEntry(
   };
   const finalPath = path.join(spoolDir, `${id}.json`);
   const tmpPath = path.join(spoolDir, `.${id}.tmp`);
-  writeFileSync(tmpPath, `${JSON.stringify(full, null, 2)}\n`, "utf8");
+  writeFileSync(tmpPath, `${JSON.stringify(full, null, 2)}\n`, {
+    encoding: "utf8",
+    mode: 0o600,
+  });
   renameSync(tmpPath, finalPath);
   return finalPath;
 }

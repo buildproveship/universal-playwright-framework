@@ -174,4 +174,25 @@ describe("BPSRUN-41 pluggable test-data provider and built-in factories", () => 
     expect(failedTestFailedRelease.testError).toBe("Assertion failed");
     expect(failedTestFailedRelease.cleanupFailed).toBe(true);
   });
+
+  it("always releases a reserved resource even when conformance status check throws", async () => {
+    const base = createInMemoryProvider();
+    let releaseCalls = 0;
+    const throwingProvider: TestDataProvider = {
+      ...base,
+      status: () => Promise.reject(new Error("Synthetic status explosion")),
+      release: async (ctx, req) => {
+        releaseCalls += 1;
+        return base.release(ctx, req);
+      },
+    };
+    const conformance = await runTestDataProviderConformance(
+      throwingProvider,
+      sampleContext,
+      { id: "recipe-user", revision: "1" },
+    );
+    expect(conformance.passed).toBe(false);
+    expect(releaseCalls).toBe(1);
+    expect(conformance.failures).toContain("Synthetic status explosion");
+  });
 });

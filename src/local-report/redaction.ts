@@ -157,6 +157,12 @@ export function saveEvidenceArtifact(options: {
           options.redactionPolicy,
         );
         bytes = Buffer.from(redacted.value, "utf8");
+      } else if (options.kind === "log") {
+        const redacted = redactRecordData(
+          options.content.toString("utf8"),
+          options.redactionPolicy,
+        );
+        bytes = Buffer.from(redacted.value, "utf8");
       } else {
         bytes = options.content;
       }

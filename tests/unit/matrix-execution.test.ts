@@ -20,7 +20,9 @@ describe("BPSRUN-109 network, geolocation, timezone, and locale matrix", () => {
       locale: ["ja-JP"],
     });
     expect(profiles).toHaveLength(4);
-    expect(profiles[0].profileId).toBe("slow-3g|tokyo|Asia/Tokyo|ja-JP");
+    expect(profiles[0].profileId).toBe(
+      "net=slow-3g|geo=tokyo|tz=Asia%2FTokyo|loc=ja-JP",
+    );
     expect(profiles[2].network).toEqual(NETWORK_PRESETS.offline);
 
     expect(() =>
@@ -98,7 +100,18 @@ describe("BPSRUN-109 network, geolocation, timezone, and locale matrix", () => {
       profile,
       ["@smoke"],
     );
-    expect(tagged.environmentProfile.profileId).toBe("4g|fr-FR");
-    expect(tagged.tags).toEqual(["@smoke", "@profile=4g|fr-FR"]);
+    expect(tagged.environmentProfile.profileId).toBe("net=4g|loc=fr-FR");
+    expect(tagged.tags).toEqual(["@smoke", "@profile=net=4g|loc=fr-FR"]);
+  });
+
+  it("generates collision-free profileIds even when labels contain delimiters", () => {
+    const [withDelimiter] = buildMatrixProfiles({
+      geolocation: [{ label: "a|UTC", latitude: 0, longitude: 0 }],
+    });
+    const [separateFields] = buildMatrixProfiles({
+      geolocation: [{ label: "a", latitude: 0, longitude: 0 }],
+      timezone: ["UTC"],
+    });
+    expect(withDelimiter.profileId).not.toBe(separateFields.profileId);
   });
 });

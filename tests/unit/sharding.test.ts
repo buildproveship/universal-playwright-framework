@@ -172,4 +172,21 @@ describe("BPSRUN-108 duration-balanced sharding and shard merging", () => {
       ]),
     ).toThrow(/Duplicate shard index/);
   });
+
+  it("rejects negative, NaN, or infinite estimatedDurationMs values", () => {
+    for (const invalid of [-1, Number.NaN, Number.POSITIVE_INFINITY]) {
+      expect(() =>
+        planBalancedShards(
+          [
+            {
+              id: "bad",
+              path: "tests/bad.spec.ts",
+              estimatedDurationMs: invalid,
+            },
+          ],
+          { totalShards: 2, shardIndex: 1 },
+        ),
+      ).toThrow(RangeError);
+    }
+  });
 });

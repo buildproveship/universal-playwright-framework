@@ -2,7 +2,7 @@
 // Review status: Not Reviewed
 // Evidence: synthetic
 // Scope: Exercises BPSRUN-40 off-by-default behavior, settings-only activation preserving declared test IDs, outage spooling and replay, and unreviewed revision classification.
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -87,6 +87,9 @@ describe("BPSRUN-40 optional portal connector", () => {
       });
       expect(failedDelivery.delivered).toBe(false);
       expect(failedDelivery.spooled).toBe(true);
+      if (process.platform !== "win32" && failedDelivery.spoolPath) {
+        expect(statSync(failedDelivery.spoolPath).mode & 0o777).toBe(0o600);
+      }
       expect(deliveredBodies).toHaveLength(0);
 
       online = true;
@@ -105,5 +108,15 @@ describe("BPSRUN-40 optional portal connector", () => {
     } finally {
       rmSync(spoolDir, { recursive: true, force: true });
     }
+  });
+
+  it("rejects non-HTTPS endpoints when no custom transport is provided", () => {
+    expect(() =>
+      createPortalConnector({
+        enabled: true,
+        endpoint: "http://portal.example.test",
+        token: "SYNTHETIC_PROJECT_TOKEN",
+      }),
+    ).toThrow(/https:\/\//);
   });
 });

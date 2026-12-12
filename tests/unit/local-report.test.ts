@@ -86,6 +86,24 @@ describe("BPSRUN-46 local run record and evidence", () => {
       expect(htmlText).not.toContain(canary);
       expect(htmlText).toContain("Redaction applied: <strong>true</strong>");
       expect(htmlText).not.toContain("https://");
+
+      const bufferedLog = saveEvidenceArtifact({
+        outputDir: dir,
+        testId: "test_checkout",
+        attemptNumber: 2,
+        kind: "log",
+        fileName: "buffered.log",
+        content: Buffer.from(`Authorization: Bearer ${canary}`, "utf8"),
+        redactionPolicy: { secretValues: [canary] },
+      });
+      expect(bufferedLog.captureStatus).toBe("captured");
+      if (bufferedLog.captureStatus === "captured") {
+        const bufferedText = readFileSync(
+          path.join(dir, bufferedLog.relativePath),
+          "utf8",
+        );
+        expect(bufferedText).not.toContain(canary);
+      }
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

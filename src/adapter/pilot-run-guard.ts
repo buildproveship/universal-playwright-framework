@@ -21,6 +21,7 @@ export type PilotRunDecision<T> = PilotRunOutcome<T> | PilotRunRejection;
 interface LogicalRunRecord<T> {
   readonly requestDigest: string;
   state: "running" | "completed" | "cancelled";
+  cancelled: boolean;
   inFlight?: Promise<PilotRunDecision<T>>;
   completedValue?: T;
 }
@@ -75,22 +76,23 @@ export class PilotRunCoordinator<T> {
           ? { ...result, deduplicated: true }
           : result;
       }
-      if (
-        existing.state === "completed" &&
-        existing.completedValue !== undefined
-      ) {
+      if (existing.state === "completed") {
         return {
           outcome: "completed",
           runId: input.runId,
           requestDigest,
           deduplicated: true,
-          value: existing.completedValue,
+          value: existing.completedValue as T,
         };
       }
     }
 
     if (input.signal?.aborted) {
-      this.runs.set(input.runId, { requestDigest, state: "cancelled" });
+      this.runs.set(input.runId, {
+        requestDigest,
+        state: "cancelled",
+        cancelled: true,
+      });
       return {
         outcome: "rejected",
         runId: input.runId,
@@ -102,11 +104,15 @@ export class PilotRunCoordinator<T> {
     const record: LogicalRunRecord<T> = {
       requestDigest,
       state: "running",
+      cancelled: false,
     };
+    const isCancelled = (): boolean =>
+      record.cancelled || Boolean(input.signal?.aborted);
     const promise = (async (): Promise<PilotRunDecision<T>> => {
       try {
         const value = await input.execute();
-        if (input.signal?.aborted) {
+        if (isCancelled()) {
+          record.cancelled = true;
           record.state = "cancelled";
           return {
             outcome: "rejected",
@@ -125,7 +131,8 @@ export class PilotRunCoordinator<T> {
           value,
         };
       } catch (error) {
-        if (input.signal?.aborted) {
+        if (isCancelled()) {
+          record.cancelled = true;
           record.state = "cancelled";
           return {
             outcome: "rejected",
@@ -149,6 +156,7 @@ export class PilotRunCoordinator<T> {
   cancel(runId: string): void {
     const existing = this.runs.get(runId);
     if (existing) {
+      existing.cancelled = true;
       existing.state = "cancelled";
     }
   }

@@ -87,7 +87,21 @@ export function createPortalConnector(config: ConnectorConfig) {
     config.endpoint.length > 0 &&
     typeof config.token === "string" &&
     config.token.length > 0;
-  const endpoint = config.endpoint?.replace(/\/+$/, "") ?? "";
+  let endpoint = "";
+  if (active) {
+    let parsedEndpoint: URL;
+    try {
+      parsedEndpoint = new URL(config.endpoint ?? "");
+    } catch {
+      throw new Error("Portal connector endpoint must be a valid URL");
+    }
+    if (parsedEndpoint.protocol !== "https:" && !config.transport) {
+      throw new Error(
+        "Portal connector requires an https:// endpoint URL unless a custom transport is supplied",
+      );
+    }
+    endpoint = parsedEndpoint.href.replace(/\/+$/, "");
+  }
   const token = config.token ?? "";
   const transport = config.transport ?? defaultFetchTransport();
 

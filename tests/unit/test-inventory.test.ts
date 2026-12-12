@@ -2,7 +2,13 @@
 // Review status: Not Reviewed
 // Evidence: synthetic
 // Scope: Exercises BPSRUN-47 test inventory generation, whitespace/tag-order invariance, dependency revision propagation, commit diffing, and Test Management source-tests/v2 export.
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -119,6 +125,34 @@ describe("BPSRUN-47 test inventory with revisions", () => {
       );
     } finally {
       rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("rejects symlink escapes outside rootDir when building inventory", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "upf-inv-root-"));
+    const outside = mkdtempSync(path.join(tmpdir(), "upf-inv-outside-"));
+    try {
+      mkdirSync(path.join(dir, "tests"), { recursive: true });
+      const outsideSecret = path.join(outside, "escape.spec.ts");
+      writeFileSync(
+        outsideSecret,
+        'test("escape", { annotation: { type: "rr-id", description: "escape_1" } }, async () => {});\n',
+      );
+      symlinkSync(outsideSecret, path.join(dir, "tests/escape.spec.ts"));
+      writeFileSync(
+        path.join(dir, "tests/safe.spec.ts"),
+        'test("safe", { annotation: { type: "rr-id", description: "safe_1" } }, async () => {});\n',
+      );
+
+      const inv = generateTestInventory({
+        rootDir: dir,
+        repositoryId: "org/repo",
+        commitRevision: "3".repeat(40),
+      });
+      expect(inv.items.map((item) => item.id)).toEqual(["safe_1"]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+      rmSync(outside, { recursive: true, force: true });
     }
   });
 });

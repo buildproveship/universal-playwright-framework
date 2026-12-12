@@ -86,6 +86,13 @@ export function planBalancedShards(
       throw new Error(`Duplicate spec id in shard plan: ${spec.id}`);
     }
     seenIds.add(spec.id);
+    if (
+      spec.estimatedDurationMs !== undefined &&
+      (!Number.isFinite(spec.estimatedDurationMs) ||
+        spec.estimatedDurationMs < 0)
+    ) {
+      throw new RangeError(`Invalid estimatedDurationMs for spec ${spec.id}`);
+    }
     const historical = historyEntries.get(spec.id);
     const predictedDurationMs =
       historical !== undefined
