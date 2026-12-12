@@ -185,11 +185,28 @@ export function saveEvidenceArtifact(options: {
       };
     }
 
+    const trimmedFileName = options.fileName.trim();
+    if (
+      !trimmedFileName ||
+      trimmedFileName === "." ||
+      trimmedFileName === ".." ||
+      trimmedFileName.includes("/") ||
+      trimmedFileName.includes("\\") ||
+      trimmedFileName.includes("\0")
+    ) {
+      return {
+        kind: options.kind,
+        captureStatus: "unavailable",
+        reason:
+          "Evidence fileName must be a plain file name without path separators",
+      };
+    }
+
     const relPath = path.posix.join(
       "evidence",
       safeSegment(options.testId),
       `attempt-${String(options.attemptNumber)}`,
-      path.posix.basename(options.fileName),
+      safeSegment(trimmedFileName),
     );
     const destPath = path.join(options.outputDir, ...relPath.split("/"));
     mkdirSync(path.dirname(destPath), { recursive: true });

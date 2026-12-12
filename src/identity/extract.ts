@@ -98,13 +98,17 @@ export function extractGherkinTestIdentities(
     const stepLines = scenario.steps.map(
       (step) => `${step.keyword.trim()} ${normalizeWhitespace(step.text)}`,
     );
-    const examplesLines = scenario.examples.map((ex) =>
-      ex.tableBody
-        .map((row) =>
-          row.cells.map((c) => normalizeWhitespace(c.value)).join("|"),
-        )
-        .join(";"),
-    );
+    const examplesLines = scenario.examples.map((ex) => {
+      const headerLine = ex.tableHeader
+        ? ex.tableHeader.cells
+            .map((c) => normalizeWhitespace(c.value))
+            .join("|")
+        : "";
+      const bodyLines = ex.tableBody.map((row) =>
+        row.cells.map((c) => normalizeWhitespace(c.value)).join("|"),
+      );
+      return [headerLine, ...bodyLines].filter(Boolean).join(";");
+    });
     const normalizedSource = [...stepLines, ...examplesLines].join("\n");
 
     results.push({

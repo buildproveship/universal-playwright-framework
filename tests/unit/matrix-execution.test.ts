@@ -21,7 +21,7 @@ describe("BPSRUN-109 network, geolocation, timezone, and locale matrix", () => {
     });
     expect(profiles).toHaveLength(4);
     expect(profiles[0].profileId).toBe(
-      "net=slow-3g|geo=tokyo|tz=Asia%2FTokyo|loc=ja-JP",
+      "net=slow-3g|geo=tokyo%4035.6762%2C139.6503|tz=Asia%2FTokyo|loc=ja-JP",
     );
     expect(profiles[2].network).toEqual(NETWORK_PRESETS.offline);
 
@@ -104,7 +104,7 @@ describe("BPSRUN-109 network, geolocation, timezone, and locale matrix", () => {
     expect(tagged.tags).toEqual(["@smoke", "@profile=net=4g|loc=fr-FR"]);
   });
 
-  it("generates collision-free profileIds even when labels contain delimiters", () => {
+  it("generates collision-free profileIds even when labels contain delimiters or share names", () => {
     const [withDelimiter] = buildMatrixProfiles({
       geolocation: [{ label: "a|UTC", latitude: 0, longitude: 0 }],
     });
@@ -113,5 +113,15 @@ describe("BPSRUN-109 network, geolocation, timezone, and locale matrix", () => {
       timezone: ["UTC"],
     });
     expect(withDelimiter.profileId).not.toBe(separateFields.profileId);
+
+    const sameLabelProfiles = buildMatrixProfiles({
+      geolocation: [
+        { label: "home", latitude: 10, longitude: 20 },
+        { label: "home", latitude: 30, longitude: 40 },
+      ],
+    });
+    expect(sameLabelProfiles[0].profileId).not.toBe(
+      sameLabelProfiles[1].profileId,
+    );
   });
 });

@@ -104,6 +104,18 @@ describe("BPSRUN-46 local run record and evidence", () => {
         );
         expect(bufferedText).not.toContain(canary);
       }
+
+      for (const badName of ["..\\outside.log", "../escape.log", "..", "."]) {
+        const rejected = saveEvidenceArtifact({
+          outputDir: dir,
+          testId: "test_checkout",
+          attemptNumber: 2,
+          kind: "log",
+          fileName: badName,
+          content: "safe",
+        });
+        expect(rejected.captureStatus).toBe("unavailable");
+      }
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

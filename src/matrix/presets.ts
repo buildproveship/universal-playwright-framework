@@ -119,21 +119,33 @@ export function buildMatrixProfiles(input: MatrixConfig): MatrixProfile[] {
   }
 
   const profiles: MatrixProfile[] = [];
+  const seenProfileIds = new Set<string>();
   for (const networkName of networks) {
     for (const geolocation of geos) {
       for (const timezoneId of timezones) {
         for (const locale of locales) {
-          const geoLabel = geolocation
-            ? (geolocation.label ??
-              `${String(geolocation.latitude)},${String(geolocation.longitude)}`)
+          const coordToken = geolocation
+            ? `${String(geolocation.latitude)},${String(geolocation.longitude)}${geolocation.accuracy !== undefined ? `@${String(geolocation.accuracy)}` : ""}`
             : undefined;
+          const geoLabel = geolocation
+            ? geolocation.label
+              ? `${geolocation.label}@${coordToken ?? ""}`
+              : coordToken
+            : undefined;
+          const profileId = buildProfileId([
+            { key: "net", value: networkName },
+            { key: "geo", value: geoLabel },
+            { key: "tz", value: timezoneId },
+            { key: "loc", value: locale },
+          ]);
+          if (seenProfileIds.has(profileId)) {
+            throw new Error(
+              `Duplicate matrix profileId generated: ${profileId}`,
+            );
+          }
+          seenProfileIds.add(profileId);
           profiles.push({
-            profileId: buildProfileId([
-              { key: "net", value: networkName },
-              { key: "geo", value: geoLabel },
-              { key: "tz", value: timezoneId },
-              { key: "loc", value: locale },
-            ]),
+            profileId,
             ...(networkName ? { network: NETWORK_PRESETS[networkName] } : {}),
             ...(geolocation ? { geolocation } : {}),
             ...(timezoneId ? { timezoneId } : {}),

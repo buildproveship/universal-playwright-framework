@@ -155,4 +155,50 @@ describe("BPSRUN-47 test inventory with revisions", () => {
       rmSync(outside, { recursive: true, force: true });
     }
   });
+
+  it("changes Gherkin sourceDigest when Examples table headers change", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "upf-inv-examples-"));
+    try {
+      mkdirSync(path.join(dir, "features"), { recursive: true });
+      writeFileSync(
+        path.join(dir, "features/outline.feature"),
+        [
+          "Feature: Outline",
+          "  @scenario-id=out_1",
+          "  Scenario Outline: Add <item>",
+          "    Given I add <item>",
+          "    Examples:",
+          "      | item |",
+          "      | book |",
+        ].join("\n"),
+      );
+      const before = generateTestInventory({
+        rootDir: dir,
+        repositoryId: "org/repo",
+        commitRevision: "4".repeat(40),
+      });
+      writeFileSync(
+        path.join(dir, "features/outline.feature"),
+        [
+          "Feature: Outline",
+          "  @scenario-id=out_1",
+          "  Scenario Outline: Add <item>",
+          "    Given I add <item>",
+          "    Examples:",
+          "      | product |",
+          "      | book |",
+        ].join("\n"),
+      );
+      const after = generateTestInventory({
+        rootDir: dir,
+        repositoryId: "org/repo",
+        commitRevision: "5".repeat(40),
+      });
+      expect(before.items[0].sourceDigest).not.toBe(
+        after.items[0].sourceDigest,
+      );
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });
