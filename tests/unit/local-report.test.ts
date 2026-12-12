@@ -116,6 +116,48 @@ describe("BPSRUN-46 local run record and evidence", () => {
         });
         expect(rejected.captureStatus).toBe("unavailable");
       }
+
+      const forgedDir = path.join(dir, "forged-out");
+      const forgedWritten = writeLocalRunReport(
+        forgedDir,
+        {
+          schemaVersion: 1,
+          runId: "run-forged-1",
+          startedAt: "2026-12-12T00:00:00Z",
+          finishedAt: "2026-12-12T00:00:01Z",
+          environment: "staging",
+          applicationVersion: "1.4.0",
+          status: "failed",
+          redaction: { applied: true, rulesApplied: [], redactedCount: 0 },
+          results: [
+            {
+              testId: "test_forged",
+              testRevision: "b".repeat(64),
+              applicationVersion: "1.4.0",
+              environment: "staging",
+              attemptNumber: 1,
+              status: "failed",
+              durationMs: 25,
+              errorSummary: `Leaked ${canary}`,
+              metadata: {
+                headers: { Authorization: `Bearer ${canary}` },
+                password: "forged-secret-password",
+              },
+              evidence: [],
+            },
+          ],
+        },
+        { secretValues: [canary] },
+      );
+      const forgedJson = readFileSync(forgedWritten.jsonPath, "utf8");
+      const forgedHtml = readFileSync(forgedWritten.htmlPath, "utf8");
+      expect(forgedJson).not.toContain(canary);
+      expect(forgedJson).not.toContain("forged-secret-password");
+      expect(forgedHtml).not.toContain(canary);
+      const parsedForged = JSON.parse(forgedJson) as {
+        readonly redaction: { readonly redactedCount: number };
+      };
+      expect(parsedForged.redaction.redactedCount).toBe(3);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

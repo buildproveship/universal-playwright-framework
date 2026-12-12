@@ -72,12 +72,35 @@ export function createLocalRunRecord(
 export function writeLocalRunReport(
   outputDir: string,
   record: LocalRunRecord,
+  redactionPolicy?: RedactionPolicy,
 ): { readonly jsonPath: string; readonly htmlPath: string } {
   const validated = localRunRecordSchema.parse(record);
+  const { value: redactedResults, summary } = redactRecordData(
+    validated.results,
+    redactionPolicy,
+  );
+  const sanitizedRecord = localRunRecordSchema.parse({
+    ...validated,
+    redaction: {
+      applied: true,
+      rulesApplied: [
+        ...new Set([
+          ...validated.redaction.rulesApplied,
+          ...summary.rulesApplied,
+        ]),
+      ].sort(),
+      redactedCount: validated.redaction.redactedCount + summary.redactedCount,
+    },
+    results: redactedResults,
+  });
   mkdirSync(outputDir, { recursive: true });
   const jsonPath = path.join(outputDir, "run-record.json");
   const htmlPath = path.join(outputDir, "report.html");
-  writeFileSync(jsonPath, `${JSON.stringify(validated, null, 2)}\n`, "utf8");
-  writeFileSync(htmlPath, renderLocalHtmlReport(validated), "utf8");
+  writeFileSync(
+    jsonPath,
+    `${JSON.stringify(sanitizedRecord, null, 2)}\n`,
+    "utf8",
+  );
+  writeFileSync(htmlPath, renderLocalHtmlReport(sanitizedRecord), "utf8");
   return { jsonPath, htmlPath };
 }

@@ -2,7 +2,14 @@
 // Review status: Not Reviewed
 // Evidence: synthetic
 // Scope: Exercises BPSRUN-40 off-by-default behavior, settings-only activation preserving declared test IDs, outage spooling and replay, and unreviewed revision classification.
-import { mkdtempSync, rmSync, statSync } from "node:fs";
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -43,6 +50,9 @@ describe("BPSRUN-40 optional portal connector", () => {
 
   it("delivers with preserved IDs, spools on outage, replays later, and flags unreviewed revisions", async () => {
     const spoolDir = mkdtempSync(path.join(tmpdir(), "upf-connector-spool-"));
+    if (process.platform !== "win32") {
+      chmodSync(spoolDir, 0o755);
+    }
     try {
       let online = false;
       const deliveredBodies: string[] = [];
@@ -88,6 +98,7 @@ describe("BPSRUN-40 optional portal connector", () => {
       expect(failedDelivery.delivered).toBe(false);
       expect(failedDelivery.spooled).toBe(true);
       if (process.platform !== "win32" && failedDelivery.spoolPath) {
+        expect(statSync(spoolDir).mode & 0o777).toBe(0o700);
         expect(statSync(failedDelivery.spoolPath).mode & 0o777).toBe(0o600);
       }
       expect(deliveredBodies).toHaveLength(0);
@@ -119,4 +130,37 @@ describe("BPSRUN-40 optional portal connector", () => {
       }),
     ).toThrow(/https:\/\//);
   });
+
+  if (process.platform !== "win32") {
+    it("rejects symlinked spool directories instead of writing through them", async () => {
+      const root = mkdtempSync(path.join(tmpdir(), "upf-connector-sym-"));
+      try {
+        const realTarget = path.join(root, "real-spool");
+        const linkPath = path.join(root, "sym-spool");
+        mkdirSync(realTarget, { recursive: true });
+        symlinkSync(realTarget, linkPath);
+        const connector = createPortalConnector({
+          enabled: true,
+          endpoint: "https://portal.example.test",
+          token: "SYNTHETIC_PROJECT_TOKEN",
+          spoolDir: linkPath,
+          transport: () => Promise.resolve({ ok: false, status: 503 }),
+        });
+        const record = createLocalRunRecord({
+          runId: "run-sym",
+          startedAt: "2026-12-12T00:00:00Z",
+          finishedAt: "2026-12-12T00:00:01Z",
+          environment: "dev",
+          applicationVersion: "1.0.0",
+          status: "passed",
+          results: [],
+        });
+        await expect(connector.submitRunRecord(record)).rejects.toThrow(
+          /real directory/i,
+        );
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    });
+  }
 });

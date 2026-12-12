@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 import {
+  chmodSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   readdirSync,
   readFileSync,
@@ -38,6 +40,13 @@ export function writeSpoolEntry(
   entry: Omit<SpooledSubmission, "schemaVersion" | "id" | "createdAt">,
 ): string {
   mkdirSync(spoolDir, { recursive: true, mode: 0o700 });
+  const dirStat = lstatSync(spoolDir);
+  if (dirStat.isSymbolicLink() || !dirStat.isDirectory()) {
+    throw new Error(`Spool directory '${spoolDir}' must be a real directory.`);
+  }
+  if (process.platform !== "win32") {
+    chmodSync(spoolDir, 0o700);
+  }
   const id = `${String(Date.now())}-${randomUUID()}`;
   const full: SpooledSubmission = {
     schemaVersion: 1,

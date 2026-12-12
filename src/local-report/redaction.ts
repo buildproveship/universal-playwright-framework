@@ -91,11 +91,17 @@ export function redactRecordData<T>(
     if (keyHint !== undefined) {
       const lower = keyHint.toLowerCase();
       if (headerSet.has(lower)) {
+        if (node === replacement) {
+          return replacement;
+        }
         rules.add(`header:${lower}`);
         redactedCount += 1;
         return replacement;
       }
       if (fieldSet.has(normalizeKey(keyHint))) {
+        if (node === replacement) {
+          return replacement;
+        }
         rules.add(`field:${keyHint}`);
         redactedCount += 1;
         return replacement;
