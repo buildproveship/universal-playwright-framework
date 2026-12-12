@@ -31,29 +31,57 @@
       "types": "./dist/cucumber/src/test-data-restore/v1.d.ts",
       "default": "./dist/cucumber/src/test-data-restore/v1.js"
     },
+    "./config/v1": {
+      "types": "./dist/cucumber/src/config/v1.d.ts",
+      "default": "./dist/cucumber/src/config/v1.js"
+    },
+    "./sharding/v1": {
+      "types": "./dist/cucumber/src/sharding/v1.d.ts",
+      "default": "./dist/cucumber/src/sharding/v1.js"
+    },
+    "./matrix/v1": {
+      "types": "./dist/cucumber/src/matrix/v1.d.ts",
+      "default": "./dist/cucumber/src/matrix/v1.js"
+    },
+    "./identity/v1": {
+      "types": "./dist/cucumber/src/identity/v1.d.ts",
+      "default": "./dist/cucumber/src/identity/v1.js"
+    },
+    "./inventory/v1": {
+      "types": "./dist/cucumber/src/inventory/v1.d.ts",
+      "default": "./dist/cucumber/src/inventory/v1.js"
+    },
+    "./local-report/v1": {
+      "types": "./dist/cucumber/src/local-report/v1.d.ts",
+      "default": "./dist/cucumber/src/local-report/v1.js"
+    },
+    "./data-provider/v1": {
+      "types": "./dist/cucumber/src/data-provider/v1.d.ts",
+      "default": "./dist/cucumber/src/data-provider/v1.js"
+    },
+    "./connector/v1": {
+      "types": "./dist/cucumber/src/connector/v1.d.ts",
+      "default": "./dist/cucumber/src/connector/v1.js"
+    },
+    "./adapter/pilot-contract/v1": {
+      "types": "./dist/cucumber/src/adapter/pilot-run-guard.d.ts",
+      "default": "./dist/cucumber/src/adapter/pilot-run-guard.js"
+    },
     "./package.json": "./package.json"
   },
   "scripts": {
     "build": "pnpm run build:cucumber",
     "build:cucumber": "tsc --project tsconfig.cucumber.json",
-    "typecheck": "tsc -p tsconfig.cucumber.json --noEmit && tsc -p tests/readiness/tsconfig.json && tsc -p starter/tsconfig.json && tsc -p tsconfig.tools.json",
+    "typecheck": "tsc -p tsconfig.cucumber.json --noEmit && tsc -p tests/readiness/tsconfig.json && tsc -p tests/unit/tsconfig.json && tsc -p starter/tsconfig.json && tsc -p tsconfig.tools.json",
     "check": "pnpm run build && pnpm run typecheck && pnpm run lint && pnpm run format:check && pnpm run check:guardrails && pnpm run test:unit",
     "check:guardrails": "buildproveship-guardrails",
     "test": "pnpm run check && pnpm run check:review-pins && pnpm run test:unit && pnpm run test:browser",
-    "test:unit": "pnpm run build:cucumber && node --test --test-concurrency=1 dist/cucumber/scripts/data-references.test.js dist/cucumber/scripts/canonical-digest.test.js dist/cucumber/scripts/reference-only-preparation.test.js dist/cucumber/scripts/runtime-login-ordering.test.js dist/cucumber/scripts/shared-helpers.test.js dist/cucumber/scripts/runtime-login-cleanup.test.js dist/cucumber/scripts/windows-taskkill.test.js dist/cucumber/scripts/teardown-evidence.test.js dist/cucumber/scripts/guarded-route.test.js dist/cucumber/scripts/paused-work-clock.test.js dist/cucumber/scripts/feature-validation.test.js dist/cucumber/scripts/agentic-rehearsal.test.js dist/cucumber/scripts/reuse-readiness.test.js dist/cucumber/scripts/reuse-readiness-candidates.test.js dist/cucumber/scripts/reuse-readiness-reports.test.js dist/cucumber/scripts/private-starter.test.js dist/cucumber/scripts/fake-playwright.test.js dist/cucumber/scripts/shared-steps-no-product-copy.test.js dist/cucumber/scripts/npm-scope.test.js dist/cucumber/scripts/test-data-restore.test.js dist/cucumber/scripts/install-policy.test.js dist/cucumber/scripts/npm-pack-metadata.test.js dist/cucumber/scripts/runtime-login-cleanup-deadline.test.js && cucumber-js --profile input-preparation && cucumber-js --profile reporting && pnpm run test:typescript-source-policy",
+    "test:vitest": "vitest run",
+    "test:unit": "pnpm run build:cucumber && pnpm run test:vitest && node dist/cucumber/scripts/check-core-boundary.js && node dist/cucumber/scripts/check-public-api.js && node --test --test-concurrency=1 dist/cucumber/scripts/data-references.test.js dist/cucumber/scripts/canonical-digest.test.js dist/cucumber/scripts/reference-only-preparation.test.js dist/cucumber/scripts/runtime-login-ordering.test.js dist/cucumber/scripts/shared-helpers.test.js dist/cucumber/scripts/runtime-login-cleanup.test.js dist/cucumber/scripts/windows-taskkill.test.js dist/cucumber/scripts/teardown-evidence.test.js dist/cucumber/scripts/guarded-route.test.js dist/cucumber/scripts/paused-work-clock.test.js dist/cucumber/scripts/feature-validation.test.js dist/cucumber/scripts/agentic-rehearsal.test.js dist/cucumber/scripts/reuse-readiness.test.js dist/cucumber/scripts/reuse-readiness-candidates.test.js dist/cucumber/scripts/reuse-readiness-reports.test.js dist/cucumber/scripts/private-starter.test.js dist/cucumber/scripts/fake-playwright.test.js dist/cucumber/scripts/shared-steps-no-product-copy.test.js dist/cucumber/scripts/npm-scope.test.js dist/cucumber/scripts/test-data-restore.test.js dist/cucumber/scripts/install-policy.test.js dist/cucumber/scripts/npm-pack-metadata.test.js dist/cucumber/scripts/runtime-login-cleanup-deadline.test.js && cucumber-js --profile input-preparation && cucumber-js --profile reporting && pnpm run test:typescript-source-policy",
     "test:browser": "pnpm run build:cucumber && node --test --test-concurrency=1 dist/cucumber/scripts/runtime-login.test.js dist/cucumber/scripts/approved-login.test.js dist/cucumber/scripts/approved-login-lifecycle.test.js dist/cucumber/scripts/approved-login-reporting.test.js dist/cucumber/scripts/execution-adapter.test.js dist/cucumber/scripts/reporting.test.js dist/cucumber/scripts/adapter-contract.test.js dist/cucumber/scripts/cucumber-timeouts.test.js dist/cucumber/scripts/authentication-only.test.js dist/cucumber/scripts/owned-local-adapter.test.js dist/cucumber/scripts/runtime-login-entry.test.js dist/cucumber/scripts/runtime-login-package.test.js dist/cucumber/scripts/isolated-product-playwright.test.js dist/cucumber/scripts/runtime-login-cancellation-browser.test.js dist/cucumber/scripts/imported-adapter.test.js && cucumber-js --config cucumber.json && cucumber-js --profile adapter && cucumber-js --profile retry-regression && pnpm run test:readiness",
-    "test:input-preparation": "pnpm run build:cucumber && cucumber-js --profile input-preparation && node --test dist/cucumber/scripts/data-references.test.js dist/cucumber/scripts/runtime-login.test.js dist/cucumber/scripts/reference-only-preparation.test.js",
-    "test:customer-login": "pnpm run build:cucumber && node --test --test-concurrency=1 dist/cucumber/scripts/approved-login.test.js dist/cucumber/scripts/approved-login-lifecycle.test.js dist/cucumber/scripts/approved-login-reporting.test.js dist/cucumber/scripts/runtime-login-cleanup.test.js dist/cucumber/scripts/runtime-login-ordering.test.js dist/cucumber/scripts/shared-helpers.test.js",
-    "test:customer-login-ui": "pnpm run build:cucumber && cucumber-js --profile login-ui",
-    "test:validation": "pnpm run build:cucumber && node --test dist/cucumber/scripts/feature-validation.test.js",
-    "test:features": "pnpm run build:cucumber && cucumber-js --config cucumber.json",
-    "test:execution": "pnpm run build:cucumber && node --test dist/cucumber/scripts/windows-taskkill.test.js dist/cucumber/scripts/execution-adapter.test.js dist/cucumber/scripts/teardown-evidence.test.js dist/cucumber/scripts/guarded-route.test.js && cucumber-js --profile retry-regression",
-    "test:reporting": "pnpm run build:cucumber && node --test dist/cucumber/scripts/reporting.test.js && cucumber-js --profile reporting",
-    "test:adapter": "pnpm run build:cucumber && node --test dist/cucumber/scripts/adapter-contract.test.js && cucumber-js --profile adapter",
     "check:review-pins": "pnpm run build && node dist/cucumber/scripts/check-review-pins.js",
     "review:revision": "pnpm run build && node dist/cucumber/scripts/reviewed-revision.js",
     "execute:synthetic": "pnpm run build:cucumber && node dist/cucumber/src/execution/cli.js",
-    "test:features:regression": "pnpm run test:input-preparation && pnpm run test:customer-login && pnpm run test:validation && pnpm run test:features && pnpm run test:execution && node --test dist/cucumber/scripts/cucumber-timeouts.test.js && pnpm run test:reporting && pnpm run test:adapter",
     "clean": "rimraf dist reports/*.json test-results",
     "lint": "eslint . --max-warnings 0",
     "lint:fix": "eslint . --fix",
@@ -61,18 +89,12 @@
     "format:check": "prettier --check .",
     "check:typescript": "pnpm run build && node dist/cucumber/scripts/check-typescript-source-policy.js",
     "test:typescript-source-policy": "pnpm run check:typescript && node --test dist/cucumber/scripts/typescript-source-policy.test.js",
-    "test:authentication-only": "pnpm run build:cucumber && node --test dist/cucumber/scripts/authentication-only.test.js",
-    "test:owned-local": "pnpm run build:cucumber && node --test dist/cucumber/scripts/owned-local-adapter.test.js",
-    "test:runtime-login-entry": "pnpm run build && node --test --test-concurrency=1 dist/cucumber/scripts/runtime-login-entry.test.js dist/cucumber/scripts/runtime-login-package.test.js",
-    "test:agentic-rehearsal": "pnpm run build:cucumber && node --test dist/cucumber/scripts/agentic-rehearsal.test.js dist/cucumber/scripts/reuse-readiness.test.js dist/cucumber/scripts/reuse-readiness-candidates.test.js dist/cucumber/scripts/reuse-readiness-reports.test.js",
     "starter": "pnpm run build:cucumber && node dist/cucumber/scripts/private-starter.js",
-    "test:private-starter": "pnpm run build:cucumber && node --test dist/cucumber/scripts/private-starter.test.js",
     "verify:private-starter": "pnpm run build:cucumber && VERIFY_PRIVATE_STARTER=1 node --test dist/cucumber/scripts/private-starter-artifact.test.js",
-    "test:browser-isolation": "pnpm run build:cucumber && node --test --test-concurrency=1 dist/cucumber/scripts/isolated-product-playwright.test.js dist/cucumber/scripts/runtime-login-cancellation-browser.test.js",
     "test:readiness": "tsc -p tests/readiness/tsconfig.json && playwright test --config tests/readiness/playwright.config.ts",
     "prepack": "pnpm run build",
     "prepare": "buildproveship-hooks install",
-    "test:affected": "sh -c 'pnpm run test:unit' --"
+    "test:affected": "vitest run --changed"
   },
   "keywords": [
     "playwright",
@@ -88,8 +110,12 @@
     "type": "git",
     "url": "git+https://github.com/buildproveship/universal-playwright-framework.git"
   },
+  "peerDependencies": {
+    "@cucumber/cucumber": "^13.0.0"
+  },
   "devDependencies": {
-    "@pamirascent/code-governance": "^14.19.0",
+    "@cucumber/cucumber": "13.3.0",
+    "@pamirascent/code-governance": "^14.31.0",
     "@types/node": "^22.20.5",
     "eslint": "10.13.0",
     "eslint-plugin-playwright": "^2.12.2",
@@ -97,14 +123,17 @@
     "prettier": "3.10.1",
     "rimraf": "^6.1.4",
     "typescript": "5.8.3",
+    "vite": "8.4.2",
+    "vitest": "5.1.2",
     "yaml": "2.9.1"
   },
   "dependencies": {
-    "@cucumber/cucumber": "12.9.0",
-    "@cucumber/cucumber-expressions": "19.0.0",
-    "@cucumber/gherkin": "38.0.0",
+    "@cucumber/cucumber-expressions": "20.1.0",
+    "@cucumber/gherkin": "42.0.1",
     "@playwright/test": "1.65.1",
     "canonicalize": "5.1.0",
+    "p-queue": "6.6.2",
+    "p-retry": "4.6.2",
     "playwright-core": "1.65.1",
     "zod": "4.6.7"
   },

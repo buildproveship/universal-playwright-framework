@@ -9,7 +9,7 @@
   "approval": {
     "sourceRevision": "rr207-synthetic-source-2",
     "featureRevision": "8abf6f3bbe87011a681f2a6468e27004b133967fa1ea98bcc60debbbe7c7e41f",
-    "implementationRevision": "3a69c2e382d29159ae7f58a79f231daf57b9c11baaf7f5a2a7ac852c0a409422"
+    "implementationRevision": "aba1d1265f17d93d124b8db0b61d0c4d2108ec0e96e8fbca6552ee316d233255"
   },
   "inputs": {
     "fixtureRevision": "synthetic-execution-fixtures-1",

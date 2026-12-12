@@ -6,5 +6,5 @@
     "types": ["node"],
     "noEmit": true
   },
-  "include": ["eslint.config.mts"]
+  "include": ["eslint.config.mts", "vitest.config.mts"]
 }

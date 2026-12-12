@@ -32,13 +32,26 @@ test("the package is built in prepack, has only the git-hooks prepare script, an
   ).map(
     (doc) =>
       doc.toJSON() as {
-        importers?: Record<string, { dependencies?: unknown }>;
-        packages?: Record<string, { requiresBuild?: boolean }>;
+        importers?: Record<string, { dependencies?: Record<string, unknown> }>;
+        packages?: Record<
+          string,
+          {
+            requiresBuild?: boolean;
+            dependencies?: Record<string, unknown>;
+          }
+        >;
       } | null,
   );
   const lock = lockDocs.find(
-    (doc): doc is { packages: Record<string, { requiresBuild?: boolean }> } =>
-      Boolean(doc?.packages && doc.importers?.["."]?.dependencies),
+    (
+      doc,
+    ): doc is {
+      importers: Record<string, { dependencies?: Record<string, unknown> }>;
+      packages: Record<
+        string,
+        { requiresBuild?: boolean; dependencies?: Record<string, unknown> }
+      >;
+    } => Boolean(doc?.packages && doc.importers?.["."]?.dependencies),
   );
   assert.ok(lock, "pnpm-lock.yaml must contain a packages map");
   const packageVersions = new Map<string, string[]>();
@@ -67,7 +80,13 @@ test("the package is built in prepack, has only the git-hooks prepare script, an
     [],
     "Review lifecycle needs before accepting new install-script dependencies",
   );
-  assert.equal(packageVersions.has("fsevents"), false);
+  // RRDPLAT-562: Vitest/Vite (devDependencies) pull optional darwin-only fsevents; it must never enter runtime dependencies.
+  const runtimeDeps = Object.keys(lock.importers["."].dependencies ?? {});
+  assert.equal(runtimeDeps.includes("fsevents"), false);
+  const fseventsDependents = Object.entries(lock.packages)
+    .filter(([, metadata]) => Boolean(metadata.dependencies?.fsevents))
+    .map(([name]) => name);
+  assert.deepEqual(fseventsDependents, []);
 });
 
 for (const passed of [true, false]) {

@@ -1,0 +1,207 @@
+import { createHash } from "node:crypto";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import path from "node:path";
+
+export type EvidenceKind = "trace" | "screenshot" | "video" | "log";
+
+export interface RedactionPolicy {
+  readonly fields?: readonly string[];
+  readonly headers?: readonly string[];
+  readonly secretValues?: readonly string[];
+  readonly replacement?: string;
+}
+
+export interface RedactionSummary {
+  readonly applied: boolean;
+  readonly rulesApplied: readonly string[];
+  readonly redactedCount: number;
+}
+
+export type EvidenceArtifactRecord =
+  | {
+      readonly kind: EvidenceKind;
+      readonly captureStatus: "captured";
+      readonly relativePath: string;
+      readonly contentHash: string;
+      readonly byteSize: number;
+    }
+  | {
+      readonly kind: EvidenceKind;
+      readonly captureStatus: "unavailable";
+      readonly reason: string;
+    };
+
+const DEFAULT_FIELDS = [
+  "password",
+  "passwd",
+  "passcode",
+  "secret",
+  "token",
+  "apikey",
+  "accesskey",
+  "privatekey",
+  "credential",
+];
+const DEFAULT_HEADERS = [
+  "authorization",
+  "cookie",
+  "set-cookie",
+  "x-api-key",
+  "x-auth-token",
+];
+
+function normalizeKey(key: string): string {
+  return key.replace(/[^A-Za-z0-9]/g, "").toLowerCase();
+}
+
+function redactStringValue(
+  text: string,
+  secretValues: readonly string[],
+  replacement: string,
+): { readonly value: string; readonly count: number } {
+  let value = text;
+  let count = 0;
+  for (const secret of secretValues) {
+    if (!secret) continue;
+    const parts = value.split(secret);
+    if (parts.length > 1) {
+      count += parts.length - 1;
+      value = parts.join(replacement);
+    }
+  }
+  return { value, count };
+}
+
+export function redactRecordData<T>(
+  input: T,
+  policy: RedactionPolicy = {},
+): { readonly value: T; readonly summary: RedactionSummary } {
+  const replacement = policy.replacement ?? "[REDACTED]";
+  const fieldSet = new Set(
+    [...DEFAULT_FIELDS, ...(policy.fields ?? [])].map(normalizeKey),
+  );
+  const headerSet = new Set(
+    [...DEFAULT_HEADERS, ...(policy.headers ?? [])].map((h) => h.toLowerCase()),
+  );
+  const secretValues = (policy.secretValues ?? []).filter((s) => s.length > 0);
+  const rules = new Set<string>();
+  let redactedCount = 0;
+
+  const visit = (node: unknown, keyHint?: string): unknown => {
+    if (keyHint !== undefined) {
+      const lower = keyHint.toLowerCase();
+      if (headerSet.has(lower)) {
+        rules.add(`header:${lower}`);
+        redactedCount += 1;
+        return replacement;
+      }
+      if (fieldSet.has(normalizeKey(keyHint))) {
+        rules.add(`field:${keyHint}`);
+        redactedCount += 1;
+        return replacement;
+      }
+    }
+    if (typeof node === "string") {
+      const res = redactStringValue(node, secretValues, replacement);
+      if (res.count > 0) {
+        rules.add("secret-value");
+        redactedCount += res.count;
+      }
+      return res.value;
+    }
+    if (Array.isArray(node)) {
+      return node.map((item) => visit(item));
+    }
+    if (typeof node === "object" && node !== null) {
+      const out: Record<string, unknown> = {};
+      for (const [key, val] of Object.entries(node)) {
+        out[key] = visit(val, key);
+      }
+      return out;
+    }
+    return node;
+  };
+
+  const value = visit(input) as T;
+  return {
+    value,
+    summary: {
+      applied: true,
+      rulesApplied: [...rules].sort(),
+      redactedCount,
+    },
+  };
+}
+
+function safeSegment(value: string): string {
+  const cleaned = value.replace(/[^A-Za-z0-9._-]/g, "_");
+  return cleaned.length > 0 ? cleaned.slice(0, 80) : "item";
+}
+
+export function saveEvidenceArtifact(options: {
+  readonly outputDir: string;
+  readonly testId: string;
+  readonly attemptNumber: number;
+  readonly kind: EvidenceKind;
+  readonly fileName: string;
+  readonly content?: Buffer | string;
+  readonly sourceFilePath?: string;
+  readonly redactionPolicy?: RedactionPolicy;
+}): EvidenceArtifactRecord {
+  try {
+    let bytes: Buffer;
+    if (options.content !== undefined) {
+      if (typeof options.content === "string") {
+        const redacted = redactRecordData(
+          options.content,
+          options.redactionPolicy,
+        );
+        bytes = Buffer.from(redacted.value, "utf8");
+      } else {
+        bytes = options.content;
+      }
+    } else if (options.sourceFilePath) {
+      const raw = readFileSync(options.sourceFilePath);
+      if (options.kind === "log") {
+        const redacted = redactRecordData(
+          raw.toString("utf8"),
+          options.redactionPolicy,
+        );
+        bytes = Buffer.from(redacted.value, "utf8");
+      } else {
+        bytes = raw;
+      }
+    } else {
+      return {
+        kind: options.kind,
+        captureStatus: "unavailable",
+        reason: "No evidence content or source path was available",
+      };
+    }
+
+    const relPath = path.posix.join(
+      "evidence",
+      safeSegment(options.testId),
+      `attempt-${String(options.attemptNumber)}`,
+      path.posix.basename(options.fileName),
+    );
+    const destPath = path.join(options.outputDir, ...relPath.split("/"));
+    mkdirSync(path.dirname(destPath), { recursive: true });
+    writeFileSync(destPath, bytes);
+
+    return {
+      kind: options.kind,
+      captureStatus: "captured",
+      relativePath: relPath,
+      contentHash: createHash("sha256").update(bytes).digest("hex"),
+      byteSize: bytes.byteLength,
+    };
+  } catch (error) {
+    return {
+      kind: options.kind,
+      captureStatus: "unavailable",
+      reason:
+        error instanceof Error ? error.message : "Evidence capture failed",
+    };
+  }
+}

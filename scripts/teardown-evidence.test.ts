@@ -165,10 +165,16 @@ function runFixture(mode: string) {
       mode === "interrupted" ? 23 : 1,
       "original worker failure is preserved",
     );
-    assert.throws(
-      () => JSON.parse(readFileSync(report, "utf8")),
-      "AfterAll failure prevents normal JSON finalization",
-    );
+    if (mode === "interrupted") {
+      assert.throws(
+        () => JSON.parse(readFileSync(report, "utf8")),
+        "Worker interruption before completion prevents normal JSON finalization",
+      );
+    } else {
+      // Cucumber 13 finalizes cucumber.json even on AfterAll throw; safe.json remains the canary-free evidence snapshot.
+      const parsedReport: unknown = JSON.parse(readFileSync(report, "utf8"));
+      assert.ok(Array.isArray(parsedReport));
+    }
     return existsSync(snapshot) ? readFileSync(snapshot, "utf8") : "";
   } finally {
     rmSync(directory, { recursive: true, force: true });
