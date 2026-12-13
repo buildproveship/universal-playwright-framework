@@ -1,0 +1,89 @@
+{
+  ".claude/skills/buildproveship-code-quality/SKILL.md": {
+    "retired-reference": 1
+  },
+  ".gitleaks-baseline.json": {
+    "retired-reference": 2
+  },
+  "README.md": {
+    "retired-reference": 1
+  },
+  "docs/history/authoring-validation.md": {
+    "retired-reference": 3
+  },
+  "docs/history/rr207-owned-registration-navigation.md": {
+    "retired-reference": 1
+  },
+  "docs/history/rrdscrum-207-playwright-compatibility.md": {
+    "retired-reference": 1
+  },
+  "docs/history/rrdweb-3-acceptance-evidence.md": {
+    "retired-reference": 3
+  },
+  "docs/history/rrdweb-8-acceptance-evidence.md": {
+    "retired-reference": 1
+  },
+  "features/execution/steps.ts": {
+    "environment": 1
+  },
+  "features/execution/support/hooks.ts": {
+    "environment": 6
+  },
+  "features/input-preparation/steps.ts": {
+    "lines": 617
+  },
+  "features/steps/rrdweb-8-local-pilot.steps.ts": {
+    "retired-reference": 1
+  },
+  "features/support/hooks.ts": {
+    "environment": 1
+  },
+  "scripts/check-typescript-source-policy.ts": {
+    "console": 4,
+    "environment": 1
+  },
+  "scripts/imported-adapter-fixture.ts": {
+    "retired-reference": 2
+  },
+  "scripts/installed-adapter-smoke.ts": {
+    "environment": 5
+  },
+  "scripts/private-starter.ts": {
+    "lines": 546,
+    "retired-reference": 2,
+    "console": 3,
+    "environment": 1
+  },
+  "skills/buildproveship-code-quality/SKILL.md": {
+    "retired-reference": 1
+  },
+  "skills/buildproveship-code-quality/references/shared-sources.md": {
+    "retired-reference": 1
+  },
+  "skills/buildproveship-code-quality/references/smell-to-fix.md": {
+    "retired-reference": 2
+  },
+  "src/adapter/imported-v1.ts": {
+    "lines": 566,
+    "retired-reference": 2
+  },
+  "src/data-provider/builtin-factory.ts": {
+    "retired-reference": 1
+  },
+  "src/execution/options.ts": {
+    "environment": 2
+  },
+  "src/execution/owned-local-labels.ts": {
+    "retired-reference": 2
+  },
+  "src/execution/process-control.ts": {
+    "environment": 1
+  },
+  "starter/templates/common/scripts/demo.ts": {
+    "console": 4
+  },
+  "starter/templates/common/scripts/setup.ts": {
+    "console": 7,
+    "environment": 1
+  }
+}

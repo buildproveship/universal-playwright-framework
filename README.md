@@ -31,7 +31,7 @@ check and unit tests and publishes with `GITHUB_TOKEN`; `npm publish` builds in
 `prepack`. Run `npm run review:revision` and update `REVIEWED_IMPLEMENTATION_REVISION`
 whenever the reviewed runtime files or the runtime parts of `package.json`
 (`dependencies`, `exports`) change. Scripts, devDependencies and the version are not
-hashed. `npm test` runs `check:review-pins` and fails with the new digests when a pin
+hashed. `pnpm test` runs `check:review-pins` and fails with the new digests when a pin
 is stale.
 
 ## Licence
@@ -42,18 +42,19 @@ under the `@buildproveship` scope.
 ## Develop
 
 ```bash
-npm ci
-npx playwright install chromium
-npm test
+corepack enable
+pnpm install --frozen-lockfile --ignore-scripts
+pnpm run prepare
+pnpm exec playwright install chromium
+pnpm test
 ```
 
-`npm test` runs `npm run check` (build, typecheck, ESLint and Prettier), then
-`npm run test:unit` (no browser) and `npm run test:browser` (the suites that launch
+`pnpm test` runs `pnpm run check` (build, typecheck, ESLint, Prettier, guardrails and unit tests), then `pnpm run check:review-pins`,
+`pnpm run test:unit` (no browser) and `pnpm run test:browser` (the suites that launch
 a browser or a local server, including the readiness tests). ESLint, Prettier and
 the tsconfig base come from the shared `@pamirascent/code-governance` package, which
-installs from GitHub Packages: locally, `export NODE_AUTH_TOKEN=$(gh auth token)`
-(a token with `read:packages`) before `npm ci`. The husky pre-push hook runs
-`npm run check` (including unit tests); the browser suites run locally on demand. The individual suites are listed under `scripts` in
+installs anonymously from public npm. The Linux PR gate runs
+`pnpm run check` (including unit tests); the browser suites run locally on demand. The individual suites are listed under `scripts` in
 `package.json`.
 
 ## Guides

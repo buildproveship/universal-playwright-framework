@@ -9,4 +9,4 @@ overrides:
   "minimatch@>=9": "11.0.5"
 
 minimumReleaseAgeExclude:
-  - "@pamirascent/code-governance@14.31.0 || 14.31.1"
+  - "@pamirascent/code-governance@14.32.0"
