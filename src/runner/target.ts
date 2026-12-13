@@ -1,6 +1,7 @@
 // Fail-closed runner configuration and safe-target policy (RRDPLAT-96, ADR-003).
 // Loopback targets need no allowlist; non-loopback targets must use https and appear in RR_ALLOWED_TARGET_HOSTS.
 import { randomUUID } from "node:crypto";
+import { isAbsolute } from "node:path";
 import type { RunnerEnv } from "./env";
 
 export class RunnerConfigError extends Error {
@@ -78,6 +79,11 @@ function resolveRunnerTarget(env: RunnerEnv): URL {
   if (target.username !== "" || target.password !== "") {
     throw new RunnerConfigError("RR_BASE_URL must not contain credentials.");
   }
+  if (target.search !== "" || target.hash !== "") {
+    throw new RunnerConfigError(
+      "RR_BASE_URL must not contain query parameters or fragments.",
+    );
+  }
   const hostname = target.hostname.toLowerCase();
   if (LOOPBACK_HOSTS.has(hostname)) {
     return target;
@@ -124,6 +130,21 @@ function resolveTags(raw: string | undefined): string | undefined {
   return raw;
 }
 
+function resolveOutDir(raw: string | undefined): string {
+  const outDir = nonEmpty(raw, DEFAULT_OUT_DIR);
+  if (
+    outDir.includes("\0") ||
+    outDir.trim() === "" ||
+    !isAbsolute(outDir) ||
+    outDir.split(/[\\/]/).includes("..")
+  ) {
+    throw new RunnerConfigError(
+      "RR_OUT_DIR must be an absolute directory path without traversal segments.",
+    );
+  }
+  return outDir;
+}
+
 export function resolveRunnerConfig(env: RunnerEnv): ResolvedRunnerConfig {
   const target = resolveRunnerTarget(env);
   const suite = nonEmpty(env.RR_SUITE, DEFAULT_SUITE);
@@ -136,12 +157,7 @@ export function resolveRunnerConfig(env: RunnerEnv): ResolvedRunnerConfig {
   if (!RUN_ID_PATTERN.test(runId)) {
     throw new RunnerConfigError("RR_RUN_ID contains invalid characters.");
   }
-  const outDir = nonEmpty(env.RR_OUT_DIR, DEFAULT_OUT_DIR);
-  if (outDir.includes("\0") || outDir.trim() === "") {
-    throw new RunnerConfigError(
-      "RR_OUT_DIR must be a non-empty directory path.",
-    );
-  }
+  const outDir = resolveOutDir(env.RR_OUT_DIR);
   const workers = resolveWorkers(env.RR_WORKERS);
   const tags = resolveTags(env.RR_TAGS);
   return {

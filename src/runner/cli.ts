@@ -1,8 +1,15 @@
 // One-shot Playwright container entrypoint logic (RRDPLAT-96).
 // Never logs secrets, tokens, or URL paths/queries; writes JUnit, Cucumber JSON, traces/videos, and summary.json.
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  writeFileSync,
+} from "node:fs";
+import { isAbsolute, join, relative, resolve } from "node:path";
 import type { RunnerEnv } from "./env";
 import {
   buildSummary,
@@ -30,6 +37,33 @@ export interface RunnerDependencies {
   ) => Promise<SuiteExecutionResult>;
   readonly stdout: (line: string) => void;
   readonly stderr: (line: string) => void;
+}
+
+const SENSITIVE_ENV_KEY = /token|secret|password|key|auth|cookie/i;
+
+export function collectSensitiveValues(env: RunnerEnv): readonly string[] {
+  const values: string[] = [];
+  for (const [key, value] of Object.entries(env)) {
+    if (
+      value !== undefined &&
+      value.length >= 6 &&
+      SENSITIVE_ENV_KEY.test(key)
+    ) {
+      values.push(value);
+    }
+  }
+  return values.sort((left, right) => right.length - left.length);
+}
+
+export function sanitizeChildOutput(
+  text: string,
+  secrets: readonly string[],
+): string {
+  let clean = text.replace(/\?[^\s"'<>#]+/g, "?[REDACTED]");
+  for (const secret of secrets) {
+    clean = clean.split(secret).join("[REDACTED]");
+  }
+  return clean;
 }
 
 function defaultRepositoryRoot(): string {
@@ -100,12 +134,13 @@ async function defaultExecuteSuite(
   if (config.tags !== undefined) {
     args.push("--tags", config.tags);
   }
+  const secrets = collectSensitiveValues(env);
 
   return await new Promise<SuiteExecutionResult>((resolveResult) => {
     const child = spawn(process.execPath, args, {
       cwd: repoRoot,
       shell: false,
-      stdio: "inherit",
+      stdio: ["ignore", "pipe", "pipe"],
       env: {
         ...env,
         RR_BASE_URL: config.target.toString(),
@@ -113,9 +148,17 @@ async function defaultExecuteSuite(
         RR_RUN_ID: config.runId,
       },
     });
+    child.stdout.setEncoding("utf8");
+    child.stderr.setEncoding("utf8");
+    child.stdout.on("data", (chunk: string) => {
+      process.stdout.write(sanitizeChildOutput(chunk, secrets));
+    });
+    child.stderr.on("data", (chunk: string) => {
+      process.stderr.write(sanitizeChildOutput(chunk, secrets));
+    });
     child.once("error", (err) => {
       resolveResult({
-        spawnError: err.message,
+        spawnError: sanitizeChildOutput(err.message, secrets),
         processExitCode: null,
         totals: { total: 0, passed: 0, failed: 0, skipped: 0 },
       });
@@ -129,11 +172,42 @@ async function defaultExecuteSuite(
   });
 }
 
-function ensureOutputDirectories(runDir: string): void {
-  mkdirSync(runDir, { recursive: true });
-  for (const sub of ["allure-results", "traces", "videos"]) {
-    mkdirSync(join(runDir, sub), { recursive: true });
+function ensureOutputDirectories(outDir: string, runId: string): string {
+  if (existsSync(outDir)) {
+    const stat = lstatSync(outDir);
+    if (stat.isSymbolicLink() || !stat.isDirectory()) {
+      throw new RunnerConfigError(
+        "RR_OUT_DIR must be a regular directory, not a symlink.",
+      );
+    }
+  } else {
+    mkdirSync(outDir, { recursive: true });
+    if (lstatSync(outDir).isSymbolicLink()) {
+      throw new RunnerConfigError("RR_OUT_DIR must not be a symlink.");
+    }
   }
+
+  const realOutDir = realpathSync(outDir);
+  const runDir = join(realOutDir, runId);
+  const rel = relative(realOutDir, runDir);
+  if (
+    !rel ||
+    isAbsolute(rel) ||
+    rel === ".." ||
+    rel.startsWith("..") ||
+    rel.includes("/") ||
+    rel.includes("\\")
+  ) {
+    throw new RunnerConfigError("RR_RUN_ID escapes the output directory.");
+  }
+  mkdirSync(runDir);
+  if (lstatSync(runDir).isSymbolicLink()) {
+    throw new RunnerConfigError("Run output directory must not be a symlink.");
+  }
+  for (const sub of ["allure-results", "traces", "videos"]) {
+    mkdirSync(join(runDir, sub));
+  }
+  return runDir;
 }
 
 export async function runRunner(
@@ -160,9 +234,9 @@ export async function runRunner(
     return exitCodeFor("config-error");
   }
 
-  const runDir = join(config.outDir, config.runId);
+  let runDir: string;
   try {
-    ensureOutputDirectories(runDir);
+    runDir = ensureOutputDirectories(config.outDir, config.runId);
   } catch (error) {
     const message =
       error instanceof Error
@@ -182,6 +256,10 @@ export async function runRunner(
     dependencies.stderr(`Config error: ${execution.spawnError}`);
     return exitCodeFor("config-error");
   }
+  if (execution.processExitCode === 2) {
+    dependencies.stderr("Config error: Cucumber exited with setup error (2).");
+    return exitCodeFor("config-error");
+  }
 
   const summary = buildSummary({
     runId: config.runId,
@@ -190,10 +268,12 @@ export async function runRunner(
     workers: config.workers,
     totals: execution.totals,
     durationMs: Date.now() - started,
+    processExitCode: execution.processExitCode,
   });
   writeFileSync(
     join(runDir, "summary.json"),
     `${JSON.stringify(summary, null, 2)}\n`,
+    { flag: "wx" },
   );
   dependencies.stdout(
     `Run ${config.runId}: ${String(summary.totals.passed)} passed, ${String(summary.totals.failed)} failed, exit ${String(summary.exitCode)}`,

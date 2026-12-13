@@ -7,13 +7,19 @@ on:
       - Dockerfile
       - .dockerignore
       - docker/**
-      - src/runner/**
-      - features/runner-smoke.feature
-      - features/steps/runner-smoke.steps.ts
-      - features/support/runner-smoke-hooks.ts
+      - src/**
+      - features/**
+      - fixtures/**
+      - scripts/**
+      - docs/history/approved-login-declared-resources.json
       - cucumber.json
+      - cucumber-execution.json
+      - tsconfig.json
+      - tsconfig.cucumber.json
       - package.json
       - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+      - .npmrc
       - .github/workflows/docker.yml
   push:
     branches: [main]
@@ -21,13 +27,19 @@ on:
       - Dockerfile
       - .dockerignore
       - docker/**
-      - src/runner/**
-      - features/runner-smoke.feature
-      - features/steps/runner-smoke.steps.ts
-      - features/support/runner-smoke-hooks.ts
+      - src/**
+      - features/**
+      - fixtures/**
+      - scripts/**
+      - docs/history/approved-login-declared-resources.json
       - cucumber.json
+      - cucumber-execution.json
+      - tsconfig.json
+      - tsconfig.cucumber.json
       - package.json
       - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+      - .npmrc
       - .github/workflows/docker.yml
   workflow_dispatch:
 
@@ -48,17 +60,36 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Cache Trivy CLI
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/trivy-cli
+          key: trivy-${{ runner.os }}-${{ runner.arch }}-0.76.2
       - name: Build linux/amd64 runner image
         run: docker build --platform linux/amd64 -t bps-playwright-runner:pr .
       - name: Scan image with Trivy (fail on CRITICAL)
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
-        with:
-          image-ref: bps-playwright-runner:pr
-          format: table
-          exit-code: "1"
-          ignore-unfixed: true
-          severity: CRITICAL
+        env:
+          TRIVY_VERSION: 0.76.2
+          TRIVY_SHA256_LINUX_X64: bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf
+        run: |
+          set -euo pipefail
+          cache_dir="$HOME/.cache/trivy-cli"
+          mkdir -p "$cache_dir"
+          cache_tgz="$cache_dir/trivy-${TRIVY_VERSION}-Linux-64bit.tgz"
+          if [ ! -f "$cache_tgz" ]; then
+            curl -fsSL --retry 5 --retry-all-errors --retry-delay 2 -o "$cache_tgz" \
+              "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          fi
+          echo "${TRIVY_SHA256_LINUX_X64}  $cache_tgz" | sha256sum -c -
+          rm -rf "$RUNNER_TEMP/trivy"
+          mkdir -p "$RUNNER_TEMP/trivy"
+          tar -xzf "$cache_tgz" -C "$RUNNER_TEMP/trivy" trivy
+          "$RUNNER_TEMP/trivy/trivy" image \
+            --format table \
+            --exit-code 1 \
+            --ignore-unfixed \
+            --severity CRITICAL \
+            bps-playwright-runner:pr
       - name: Smoke-run runner against nginx sidecar
         run: |
           set -euo pipefail
@@ -94,8 +125,8 @@ jobs:
 
   arm64-release:
     name: docker / arm64 build and ECR push
-    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-24.04
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
     permissions:
       contents: read
@@ -104,38 +135,37 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
-        with:
-          platforms: arm64
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      - name: Configure AWS credentials (OIDC)
-        if: vars.AWS_ECR_PUSH_ROLE_ARN != ''
-        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
-        with:
-          role-to-assume: ${{ vars.AWS_ECR_PUSH_ROLE_ARN }}
-          aws-region: ap-south-1
-      - name: Log in to Amazon ECR
-        id: login-ecr
-        if: vars.AWS_ECR_PUSH_ROLE_ARN != ''
-        uses: aws-actions/amazon-ecr-login@4e2d8e39d7a39068ab482ed3757ebcfbe06f5e47 # v2.2.1
-      - name: Build and push linux/arm64 image to ECR
-        if: vars.AWS_ECR_PUSH_ROLE_ARN != ''
-        id: build-push
+      - name: Build and optionally push linux/arm64 image to ECR
         env:
-          REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+          AWS_ECR_PUSH_ROLE_ARN: ${{ vars.AWS_ECR_PUSH_ROLE_ARN }}
+          AWS_REGION: ap-south-1
+          GIT_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
+          if [ -z "$AWS_ECR_PUSH_ROLE_ARN" ]; then
+            echo "AWS_ECR_PUSH_ROLE_ARN is unset; building linux/arm64 locally and skipping ECR push."
+            docker build --platform linux/arm64 -t bps-playwright-runner:arm64 .
+            exit 0
+          fi
+          OIDC_TOKEN="$(curl -fsSL -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" | jq -r '.value')"
+          CREDS="$(aws sts assume-role-with-web-identity \
+            --role-arn "$AWS_ECR_PUSH_ROLE_ARN" \
+            --role-session-name "bps-runner-playwright-$GIT_SHA" \
+            --web-identity-token "$OIDC_TOKEN" \
+            --query 'Credentials.[AccessKeyId,SecretAccessKey,SessionToken]' \
+            --output text)"
+          read -r AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN <<<"$CREDS"
+          export AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN
+          ACCOUNT_ID="$(aws sts get-caller-identity --query Account --output text)"
+          REGISTRY="$ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com"
           IMAGE="$REGISTRY/buildproveship/runner-playwright"
-          docker buildx build \
-            --platform linux/arm64 \
-            --push \
-            -t "$IMAGE:${{ github.sha }}" \
-            -t "$IMAGE:main" \
-            --metadata-file "${{ runner.temp }}/build-meta.json" \
+          aws ecr get-login-password --region "$AWS_REGION" | \
+            docker login --username AWS --password-stdin "$REGISTRY"
+          docker build --platform linux/arm64 \
+            -t "$IMAGE:$GIT_SHA-arm64" \
+            -t "$IMAGE:main-arm64" \
             .
-          jq -r '.["containerimage.digest"]' "${{ runner.temp }}/build-meta.json"
-      - name: Build linux/arm64 image offline (ECR role unset)
-        if: vars.AWS_ECR_PUSH_ROLE_ARN == ''
-        run: |
-          echo "AWS_ECR_PUSH_ROLE_ARN is unset; building linux/arm64 locally and skipping ECR push."
-          docker buildx build --platform linux/arm64 --load -t bps-playwright-runner:arm64 .
+          docker push "$IMAGE:$GIT_SHA-arm64"
+          docker push "$IMAGE:main-arm64"
+          docker inspect --format='{{index .RepoDigests 0}}' "$IMAGE:$GIT_SHA-arm64"

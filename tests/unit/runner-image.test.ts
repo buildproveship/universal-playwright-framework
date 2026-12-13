@@ -1,7 +1,7 @@
 // Test classification: unit
 // Review status: Not Reviewed
 // Evidence: synthetic
-// Scope: Static contract tests for Dockerfile, .dockerignore, docker/run.sh, and .github/workflows/docker.yml (digest pins, non-root pwuser, amd64 PR / arm64 main, zero retired names).
+// Scope: Static contract tests for Dockerfile, .dockerignore, docker/run.sh, cucumber.json, and .github/workflows/docker.yml.
 import { readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -31,7 +31,7 @@ describe("RRDPLAT-96 Playwright runner image and workflow contracts", () => {
     expect(dockerfile).not.toMatch(/NODE_AUTH_TOKEN|secret|userconfig/i);
   });
 
-  it("ships an executable POSIX entrypoint and excludes secrets and dev artifacts in .dockerignore", () => {
+  it("ships an executable POSIX entrypoint, safe regression paths, and .dockerignore exclusions", () => {
     const mode = statSync(path.join(REPOSITORY_ROOT, "docker/run.sh")).mode;
     expect(mode & 0o111).not.toBe(0);
     const runSh = read("docker/run.sh");
@@ -42,19 +42,32 @@ describe("RRDPLAT-96 Playwright runner image and workflow contracts", () => {
     for (const entry of [".git", "node_modules", "dist", ".env", "reports"]) {
       expect(ignore).toMatch(new RegExp(`^${entry.replace(".", "\\.")}$`, "m"));
     }
+
+    const cucumber = JSON.parse(read("cucumber.json")) as {
+      regression: { paths?: string[] };
+      smoke: { paths?: string[] };
+    };
+    expect(cucumber.regression.paths).toEqual(["features/synthetic.feature"]);
+    expect(cucumber.smoke.paths).toEqual(["features/runner-smoke.feature"]);
   });
 
-  it("pins docker.yml actions by SHA, uses amd64-only on PRs, and builds arm64 for ECR on main", () => {
+  it("uses only GitHub-owned SHA-pinned actions in docker.yml, scans amd64 on PRs, and publishes arm64 only from main", () => {
     const workflow = read(".github/workflows/docker.yml");
     const uses = workflow.match(/uses:\s+[^\s#]+/g) ?? [];
-    expect(uses.length).toBeGreaterThanOrEqual(6);
+    expect(uses.length).toBeGreaterThanOrEqual(3);
     for (const line of uses) {
-      expect(line).toMatch(/@[0-9a-f]{40}$/);
+      expect(line).toMatch(/^uses:\s+actions\/[^@]+@[0-9a-f]{40}$/);
     }
     expect(workflow).toContain("docker build --platform linux/amd64");
-    expect(workflow).toContain("platforms: arm64");
+    expect(workflow).toContain("runs-on: ubuntu-24.04-arm");
+    expect(workflow).toContain("github.ref == 'refs/heads/main'");
+    expect(workflow).toContain("TRIVY_SHA256_LINUX_X64");
     expect(workflow).toContain("AWS_ECR_PUSH_ROLE_ARN");
     expect(workflow).toContain("buildproveship/runner-playwright");
+    expect(workflow).toContain(":main-arm64");
+    expect(workflow).toContain("- src/**");
+    expect(workflow).toContain("- features/**");
+    expect(workflow).toContain("- fixtures/**");
     expect(workflow).not.toMatch(/releaseready/i);
   });
 });

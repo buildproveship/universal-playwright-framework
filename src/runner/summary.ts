@@ -98,12 +98,20 @@ export function parseCucumberJsonReport(jsonText: string): Totals {
   };
 }
 
-/** 0 all passed (at least 1 scenario), 1 test failures (or zero scenarios ran), 2 config/setup error. */
-export function exitCodeFor(outcome: Totals | "config-error"): 0 | 1 | 2 {
-  if (outcome === "config-error") {
+/** 0 all passed (at least 1 scenario, 0 skipped, child exited 0), 1 failures, 2 config/setup error. */
+export function exitCodeFor(
+  outcome: Totals | "config-error",
+  processExitCode: number | null = 0,
+): 0 | 1 | 2 {
+  if (outcome === "config-error" || processExitCode === 2) {
     return 2;
   }
-  return outcome.failed === 0 && outcome.passed > 0 ? 0 : 1;
+  if (processExitCode !== 0) {
+    return 1;
+  }
+  return outcome.failed === 0 && outcome.skipped === 0 && outcome.passed > 0
+    ? 0
+    : 1;
 }
 
 export function buildSummary(input: {
@@ -113,7 +121,9 @@ export function buildSummary(input: {
   readonly workers: number;
   readonly totals: Totals;
   readonly durationMs: number;
+  readonly processExitCode?: number | null;
 }): RunnerSummary {
+  const code = exitCodeFor(input.totals, input.processExitCode ?? 0);
   return {
     schemaVersion: 1,
     runId: input.runId,
@@ -129,6 +139,6 @@ export function buildSummary(input: {
       tracesDir: "traces",
       videosDir: "videos",
     },
-    exitCode: exitCodeFor(input.totals) === 0 ? 0 : 1,
+    exitCode: code === 0 ? 0 : 1,
   };
 }

@@ -1,7 +1,7 @@
 // Test classification: unit
 // Review status: Not Reviewed
 // Evidence: synthetic
-// Scope: Validates fail-closed runner environment parsing, safe-target URL rules, worker ceiling, and suite/tag allowlists.
+// Scope: Validates fail-closed runner environment parsing, safe-target URL rules, worker ceiling, output path safety, and suite/tag allowlists.
 import { describe, expect, it } from "vitest";
 import {
   resolveRunnerConfig,
@@ -11,7 +11,7 @@ import {
 describe("RRDPLAT-96 runner configuration and target safety", () => {
   it("allows loopback HTTP targets without RR_ALLOWED_TARGET_HOSTS and applies defaults", () => {
     const config = resolveRunnerConfig({
-      RR_BASE_URL: "http://127.0.0.1:8080/health?ignored=1",
+      RR_BASE_URL: "http://127.0.0.1:8080",
     });
     expect(config.target.origin).toBe("http://127.0.0.1:8080");
     expect(config.suite).toBe("regression");
@@ -20,12 +20,14 @@ describe("RRDPLAT-96 runner configuration and target safety", () => {
     expect(config.runId).toMatch(/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,95}$/);
   });
 
-  it("refuses missing, invalid, credentialed, or non-HTTPS non-loopback targets", () => {
+  it("refuses missing, invalid, credentialed, query/fragment, or non-HTTPS non-loopback targets", () => {
     for (const env of [
       {},
       { RR_BASE_URL: "not-a-url" },
       { RR_BASE_URL: "file:///etc/passwd" },
       { RR_BASE_URL: "https://user:pass@uat.buildproveship.com" },
+      { RR_BASE_URL: "http://127.0.0.1:8080/login?token=secret" },
+      { RR_BASE_URL: "http://127.0.0.1:8080/#fragment" },
       {
         RR_BASE_URL: "http://uat.buildproveship.com",
         RR_ALLOWED_TARGET_HOSTS: "uat.buildproveship.com",
@@ -58,36 +60,17 @@ describe("RRDPLAT-96 runner configuration and target safety", () => {
     expect(config.outDir).toBe("/var/lib/bps/out");
   });
 
-  it("enforces the ADR-003 worker ceiling, approved suite list, and safe runId/tags", () => {
-    expect(() =>
-      resolveRunnerConfig({
-        RR_BASE_URL: "http://localhost:3000",
-        RR_WORKERS: "3",
-      }),
-    ).toThrow(RunnerConfigError);
-    expect(() =>
-      resolveRunnerConfig({
-        RR_BASE_URL: "http://localhost:3000",
-        RR_WORKERS: "0",
-      }),
-    ).toThrow(RunnerConfigError);
-    expect(() =>
-      resolveRunnerConfig({
-        RR_BASE_URL: "http://localhost:3000",
-        RR_SUITE: "../etc/passwd",
-      }),
-    ).toThrow(RunnerConfigError);
-    expect(() =>
-      resolveRunnerConfig({
-        RR_BASE_URL: "http://localhost:3000",
-        RR_RUN_ID: "../escape",
-      }),
-    ).toThrow(RunnerConfigError);
-    expect(() =>
-      resolveRunnerConfig({
-        RR_BASE_URL: "http://localhost:3000",
-        RR_TAGS: "@smoke\n--format",
-      }),
-    ).toThrow(RunnerConfigError);
+  it("enforces ADR-003 worker ceiling, approved suite list, safe runId/tags, and absolute non-traversing RR_OUT_DIR", () => {
+    for (const env of [
+      { RR_BASE_URL: "http://localhost:3000", RR_WORKERS: "3" },
+      { RR_BASE_URL: "http://localhost:3000", RR_WORKERS: "0" },
+      { RR_BASE_URL: "http://localhost:3000", RR_SUITE: "../etc/passwd" },
+      { RR_BASE_URL: "http://localhost:3000", RR_RUN_ID: "../escape" },
+      { RR_BASE_URL: "http://localhost:3000", RR_TAGS: "@smoke\n--format" },
+      { RR_BASE_URL: "http://localhost:3000", RR_OUT_DIR: "relative/out" },
+      { RR_BASE_URL: "http://localhost:3000", RR_OUT_DIR: "/out/../etc" },
+    ]) {
+      expect(() => resolveRunnerConfig(env)).toThrow(RunnerConfigError);
+    }
   });
 });

@@ -1,12 +1,22 @@
 // Test classification: unit
 // Review status: Not Reviewed
 // Evidence: synthetic
-// Scope: Exercises runRunner end-to-end with stubbed suite execution, checking exit codes 0/1/2, summary.json output, and secret log redaction.
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+// Scope: Exercises runRunner end-to-end with stubbed suite execution, checking exit codes 0/1/2, symlink/duplicate-run guards, summary.json output, and secret/query log sanitization.
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { runRunner } from "../../src/runner/cli";
+import {
+  collectSensitiveValues,
+  runRunner,
+  sanitizeChildOutput,
+} from "../../src/runner/cli";
 
 describe("RRDPLAT-96 runner CLI entrypoint", () => {
   it("returns exit code 2 without running scenarios when config is invalid", async () => {
@@ -31,15 +41,73 @@ describe("RRDPLAT-96 runner CLI entrypoint", () => {
     expect(errors.join("\n")).toMatch(/Config error:/);
   });
 
-  it("writes summary.json and never logs secret tokens or URL query parameters", async () => {
+  it("refuses symlinked RR_OUT_DIR and pre-existing RR_RUN_ID directories with exit code 2", async () => {
+    const base = mkdtempSync(path.join(tmpdir(), "pw-runner-guard-"));
+    try {
+      const realOut = path.join(base, "real-out");
+      const symlinkOut = path.join(base, "link-out");
+      mkdirSync(realOut);
+      symlinkSync(realOut, symlinkOut);
+      mkdirSync(path.join(realOut, "existing-run"));
+
+      const stubDeps = {
+        executeSuite: () =>
+          Promise.resolve({
+            processExitCode: 0,
+            totals: { total: 1, passed: 1, failed: 0, skipped: 0 },
+          }),
+        stdout: () => undefined,
+        stderr: () => undefined,
+      };
+
+      expect(
+        await runRunner(
+          {
+            RR_BASE_URL: "http://127.0.0.1:9000",
+            RR_RUN_ID: "new-run",
+            RR_OUT_DIR: symlinkOut,
+          },
+          stubDeps,
+        ),
+      ).toBe(2);
+
+      expect(
+        await runRunner(
+          {
+            RR_BASE_URL: "http://127.0.0.1:9000",
+            RR_RUN_ID: "existing-run",
+            RR_OUT_DIR: realOut,
+          },
+          stubDeps,
+        ),
+      ).toBe(2);
+    } finally {
+      rmSync(base, { recursive: true, force: true });
+    }
+  });
+
+  it("propagates child exit code 2 as config error and sanitizes secret tokens and query strings", async () => {
     const outDir = mkdtempSync(path.join(tmpdir(), "pw-runner-cli-"));
     try {
       const logs: string[] = [];
       const tokenCanary = ["tdm", "canary", "value", "96"].join("-");
-      const queryCanary = ["query", "canary", "96"].join("-");
+      const secrets = collectSensitiveValues({
+        TDM_TOKEN: tokenCanary,
+        RR_SUITE: "smoke",
+      });
+      expect(secrets).toEqual([tokenCanary]);
+      expect(
+        sanitizeChildOutput(
+          `GET https://uat.example.test/auth?token=abc123 failed with ${tokenCanary}`,
+          secrets,
+        ),
+      ).toBe(
+        "GET https://uat.example.test/auth?[REDACTED] failed with [REDACTED]",
+      );
+
       const code = await runRunner(
         {
-          RR_BASE_URL: `http://127.0.0.1:9000/login?token=${queryCanary}`,
+          RR_BASE_URL: "http://127.0.0.1:9000/login",
           RR_SUITE: "smoke",
           RR_WORKERS: "1",
           RR_RUN_ID: "unit-run-1",
@@ -62,9 +130,7 @@ describe("RRDPLAT-96 runner CLI entrypoint", () => {
         "utf8",
       );
       expect(summaryRaw).not.toContain(tokenCanary);
-      expect(summaryRaw).not.toContain(queryCanary);
       expect(logs.join("\n")).not.toContain(tokenCanary);
-      expect(logs.join("\n")).not.toContain(queryCanary);
       const summary = JSON.parse(summaryRaw) as {
         exitCode: number;
         target: string;
@@ -73,6 +139,25 @@ describe("RRDPLAT-96 runner CLI entrypoint", () => {
       expect(summary.exitCode).toBe(0);
       expect(summary.target).toBe("http://127.0.0.1:9000");
       expect(summary.totals.passed).toBe(1);
+
+      const exit2Code = await runRunner(
+        {
+          RR_BASE_URL: "http://127.0.0.1:9000",
+          RR_SUITE: "smoke",
+          RR_RUN_ID: "unit-exit2",
+          RR_OUT_DIR: outDir,
+        },
+        {
+          executeSuite: () =>
+            Promise.resolve({
+              processExitCode: 2,
+              totals: { total: 0, passed: 0, failed: 0, skipped: 0 },
+            }),
+          stdout: (line) => logs.push(line),
+          stderr: (line) => logs.push(line),
+        },
+      );
+      expect(exit2Code).toBe(2);
     } finally {
       rmSync(outDir, { recursive: true, force: true });
     }

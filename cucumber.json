@@ -39,6 +39,7 @@
     "format": ["progress"]
   },
   "regression": {
+    "paths": ["features/synthetic.feature"],
     "tags": "not @runner-smoke",
     "require": [
       "dist/cucumber/features/support/hooks.js",
