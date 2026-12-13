@@ -25,6 +25,7 @@ import {
 
 export { readPnpmLockAsNpmLock, starterDependencyGraph, starterLockPackages };
 
+const environment = process.env;
 const FORMAT = "buildproveship-private-starter/v1";
 const PACKAGE = "@buildproveship/playwright-framework";
 const sourceRoot = path.resolve(__dirname, "../../..");
@@ -73,7 +74,7 @@ function requireEmptyDirectory(directory: string): void {
   } else mkdirSync(directory); // Parent must already exist; never recursively create arbitrary paths.
 }
 function npmCliPath(): string {
-  const fromEnv = process.env.npm_execpath;
+  const fromEnv = environment.npm_execpath;
   if (
     fromEnv &&
     path.isAbsolute(fromEnv) &&
@@ -96,6 +97,35 @@ function runNpm(args: string[], cwd: string): string {
     timeout: 180_000,
     maxBuffer: 8 * 1024 * 1024,
   });
+}
+
+/** Materialise only the requested commit, with a private index and a new work tree. */
+export function checkoutStarterSnapshot(
+  root: string,
+  revision: string,
+  scratch: string,
+): string {
+  const snapshot = path.resolve(scratch, "framework");
+  mkdirSync(snapshot);
+  const git = resolveGitExecutable();
+  const options = {
+    cwd: root,
+    env: {
+      ...environment,
+      GIT_INDEX_FILE: path.resolve(scratch, "snapshot.index"),
+    },
+  };
+  execFileSync(git, ["read-tree", revision], options);
+  execFileSync(
+    git,
+    [
+      "checkout-index",
+      "--all",
+      `--prefix=${snapshot.split(path.sep).join("/")}/`,
+    ],
+    options,
+  );
+  return snapshot;
 }
 
 /** Builds a private artifact from a clean, committed revision. No registry publication. */
@@ -123,15 +153,7 @@ export function buildStarter(output: string): {
   const scratch = mkdtempSync(path.join(tmpdir(), "rr-private-starter-"));
   try {
     // Compile an exact committed snapshot, never stale/ignored dist files from the working tree.
-    const snapshot = path.join(scratch, "framework");
-    mkdirSync(snapshot);
-    const archive = execFileSync(git, ["archive", revision], {
-      cwd: sourceRoot,
-      maxBuffer: 32 * 1024 * 1024,
-    });
-    execFileSync("tar", ["-xf", "-", "-C", snapshot], {
-      input: archive,
-    });
+    const snapshot = checkoutStarterSnapshot(sourceRoot, revision, scratch);
     symlinkSync(
       path.join(sourceRoot, "node_modules"),
       path.join(snapshot, "node_modules"),

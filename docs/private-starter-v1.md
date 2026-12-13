@@ -2,7 +2,7 @@
 
 ## Quickstart for a new organisation
 
-Use Node 24 LTS, npm, pnpm, Git and tar. Work from the trusted private checkout at the exact revision on your receipt. The command below checks the artifact against the receipt, creates a private project, installs locked packages and Chromium, typechecks, and runs the fixed local example.
+Use Node 24 LTS, npm, pnpm and Git. Work from the trusted private checkout at the exact revision on your receipt. The command below checks the artifact against the receipt, creates a private project, installs locked packages and Chromium, typechecks, and runs the fixed local example.
 
 ```sh
 pnpm install --frozen-lockfile --ignore-scripts
@@ -22,7 +22,7 @@ Use Node 24 LTS and the existing locked framework dependencies. Commit the inten
 pnpm run starter build "$ARTIFACT"
 ```
 
-The builder refuses a dirty working tree. It archives the exact commit into temporary storage, compiles that snapshot using the installed dependencies, and packs the existing framework with `private: true`, no lifecycle scripts and no public publish configuration. It copies the existing committed dependency lock graph for runtime dependencies, Cucumber, TypeScript and Node types, adds the local framework tarball with SHA-512 integrity, and emits a file-inventory SHA-256 manifest. It never runs `npm publish`, creates a repository, changes permissions or starts a hosted service.
+The builder refuses a dirty working tree. It checks out the exact commit with an isolated Git index into temporary storage, compiles that snapshot using the installed dependencies, and packs the existing framework with `private: true`, no lifecycle scripts and no public publish configuration. It copies the existing committed dependency lock graph for runtime dependencies, Cucumber, TypeScript and Node types, adds the local framework tarball with SHA-512 integrity, and emits a file-inventory SHA-256 manifest. It never runs `npm publish`, creates a repository, changes permissions or starts a hosted service.
 
 Keep the entire output directory private under existing authorised GitHub access (for example a reviewed source-revision-specific private release artifact). Publishing/uploading is **not** performed by the builder. Preserve its printed full source revision and `manifestSha256` in the trusted delivery receipt. Do not fetch `latest` or obtain the expected hash from an untrusted artifact itself. Hashes detect byte changes but are not signatures or a substitute for trusted distribution.
 

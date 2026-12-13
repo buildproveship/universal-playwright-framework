@@ -1,11 +1,14 @@
 // Test classification: integration
 // Review status: Not Reviewed
 // Evidence: synthetic
-// Scope: Dependency reachability and public starter lock resolution without installation.
+// Scope: Private source snapshot isolation and locked dependency resolution without installation.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import path from "node:path";
-import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { resolveGitExecutable } from "./check-typescript-source-policy";
 import {
   readPnpmLockAsNpmLock,
   starterDependencyGraph,
@@ -93,4 +96,43 @@ test("the generated npm graph resolves every edge to its pinned version", () => 
       );
     }
   }
+});
+
+test("snapshot uses trusted Git, ignores staged bytes and preserves the source index with an empty PATH", (t) => {
+  const scratch = mkdtempSync(path.join(tmpdir(), "bps snapshot "));
+  t.after(() => {
+    rmSync(scratch, { recursive: true, force: true });
+  });
+  const git = (...args: string[]) =>
+    execFileSync(resolveGitExecutable(), args, {
+      cwd: scratch,
+      encoding: "utf8",
+    }).trim();
+  git("init", "--quiet");
+  const file = path.join(scratch, "source.txt");
+  writeFileSync(file, "committed");
+  git("add", "source.txt");
+  // A tree object exercises read-tree without creating another commit or running hooks.
+  const tree = git("write-tree");
+  writeFileSync(file, "staged");
+  git("add", "source.txt");
+  const index = path.join(scratch, ".git", "index");
+  const before = readFileSync(index);
+  const script = `
+    const { positionals: [modulePath, tree] } = require("node:util").parseArgs({
+      args: process.argv.slice(1), allowPositionals: true
+    });
+    require(modulePath).checkoutStarterSnapshot(process.cwd(), tree, process.cwd());
+  `;
+  execFileSync(
+    process.execPath,
+    ["-e", script, require.resolve("./private-starter"), tree],
+    { cwd: scratch, env: { ...process.env, PATH: "" } },
+  );
+  assert.equal(
+    readFileSync(path.join(scratch, "framework", "source.txt"), "utf8"),
+    "committed",
+  );
+  assert.equal(readFileSync(file, "utf8"), "staged");
+  assert.deepEqual(readFileSync(index), before);
 });
