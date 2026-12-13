@@ -12,6 +12,10 @@ update that file in pamirascent/code-governance in the same piece of work as the
 in the commit (the shared `commit-msg` hook checks it). This applies to every agent: Claude, Codex and ChatGPT,
 Copilot, local models and the product's Bedrock agents.
 
+## Before starting Claude Code
+
+Use Claude Code 2.1.295 or later. Provision the checkout first with `corepack enable`, `pnpm install --frozen-lockfile --ignore-scripts` and `pnpm run prepare`. The Bash policy blocks commands if the packaged hook cannot run. Restore dependencies from the checkout setup environment before starting a session.
+
 ## Code quality (all changes)
 
 Follow `skills/buildproveship-code-quality/SKILL.md` before writing code and before saying a change is done (full block in AGENTS.md). The check command is `pnpm run check`; it runs `pnpm run check:guardrails`, and Linux CI runs it.

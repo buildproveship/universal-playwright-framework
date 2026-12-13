@@ -9,7 +9,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "pnpm exec bps-no-bypass-hook"
+            "command": "pnpm exec bps-no-bypass-hook",
+            "onFailure": "block"
           }
         ]
       }
