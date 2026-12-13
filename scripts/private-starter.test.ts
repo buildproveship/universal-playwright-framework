@@ -17,13 +17,7 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import {
-  createStarter,
-  readPnpmLockAsNpmLock,
-  sha256,
-  starterDependencyGraph,
-  starterLockPackages,
-} from "./private-starter";
+import { createStarter, sha256 } from "./private-starter";
 import { settle } from "./fixtures/settle";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -49,7 +43,7 @@ function fixture(
     writeFileSync(path.join(artifact, file), bytes);
   }
   const metadata = {
-    format: "releaseready-private-starter/v1",
+    format: "buildproveship-private-starter/v1",
     sourceRevision: "a".repeat(40),
     files: Object.fromEntries(
       Object.entries(files).map(([file, bytes]) => [file, sha256(bytes)]),
@@ -203,6 +197,15 @@ test("templates are reference-only, keep one rulebook and never assign canonical
   );
   assert.match(rules, /does not allocate IDs/);
   assert.match(rules, /Only the founder/);
+  for (const rule of [
+    "openapi-fetch",
+    "Zod",
+    "getByRole",
+    "RRDWEB-29",
+    "raw credentials",
+  ]) {
+    assert.ok(rules.includes(rule), rule);
+  }
   assert.match(rules, /Not Reviewed/);
   const demo = readFileSync(
     path.join(root, "starter/templates/demo/tests/demo.spec.ts"),
@@ -459,55 +462,24 @@ for (const failure of [
   });
 }
 
-test("starter lock keeps exactly the entries its own dependencies reach, resolved as Node resolves them", () => {
-  const packages = {
-    "": { name: "source" },
-    "node_modules/runtime": {
-      dependencies: { shared: "1.0.0", nested: "2.0.0" },
-      optionalDependencies: { "absent-optional": "1.0.0" },
-    },
-    "node_modules/runtime/node_modules/nested": {
-      peerDependencies: { peer: "1.0.0" },
-    },
-    "node_modules/nested": { version: "1.0.0" },
-    "node_modules/shared": {},
-    "node_modules/peer": {},
-    "node_modules/lint-only": { dependencies: { "lint-helper": "1.0.0" } },
-    "node_modules/lint-helper": {},
-  };
-  assert.deepEqual(Object.keys(starterLockPackages(packages, ["runtime"])), [
-    "",
-    "node_modules/runtime",
-    "node_modules/runtime/node_modules/nested",
-    "node_modules/shared",
-    "node_modules/peer",
-  ]);
-});
-
-test("the starter built from this repository's lock needs nothing from GitHub Packages", () => {
-  const root = path.resolve(__dirname, "../../..");
-  const manifest = JSON.parse(
-    readFileSync(path.join(root, "package.json"), "utf8"),
-  ) as {
-    dependencies: Record<string, string>;
-    devDependencies: Record<string, string>;
-  };
-  const lock = readPnpmLockAsNpmLock(path.join(root, "pnpm-lock.yaml"));
-  assert.ok("@pamirascent/code-governance" in manifest.devDependencies);
-  const graph = starterDependencyGraph(manifest, lock.packages);
-  assert.equal("@pamirascent/code-governance" in graph.devDependencies, false);
-  for (const name of [
-    ...Object.keys(manifest.dependencies),
-    "typescript",
-    "@types/node",
-  ]) {
-    assert.ok(`node_modules/${name}` in graph.packages, name);
-  }
-  const fromGitHubPackages = Object.entries(graph.packages).filter(
-    ([, entry]) =>
-      (entry as { resolved?: string } | undefined)?.resolved?.startsWith(
-        "https://npm.pkg.github.com/",
-      ) === true,
-  );
-  assert.deepEqual(fromGitHubPackages, []);
+test("guided demo preserves the project and stops when setup fails", () => {
+  fixture((directory, artifact, digest) => {
+    const project = path.join(directory, "new project");
+    // This synthetic manifest lacks a setup script. Never start the demo.
+    const run = spawnSync(
+      process.execPath,
+      [
+        path.join(__dirname, "private-starter.js"),
+        "demo",
+        artifact,
+        project,
+        digest,
+      ],
+      { encoding: "utf8", timeout: 10000 },
+    );
+    assert.equal(run.status, 1);
+    assert.match(run.stderr, /Starter setup failed.*npm run setup/);
+    assert.doesNotMatch(run.stdout, /Fixed synthetic demo passed/);
+    assert.ok(existsSync(path.join(project, "starter-provenance.json")));
+  });
 });

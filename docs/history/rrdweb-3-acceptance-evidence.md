@@ -14,7 +14,7 @@ not a new provider, runtime activation, or acceptance authorization.
   `af307c91a926817732c5682bf52dec88fac73a02`. Central's framework pin is
   **not** the current framework main. No consumer manifest was changed here.
 - Central paths below refer to that exact central commit in
-  [ReleaseReady](https://github.com/releaseready/ReleaseReady/tree/afb0677476228a42b2b5e1479059d61c7b3f4b51).
+  [BuildProveShip](https://github.com/releaseready/releaseready/tree/afb0677476228a42b2b5e1479059d61c7b3f4b51).
   Framework paths refer to the framework commit above unless stated otherwise.
 
 ## Acceptance mapping

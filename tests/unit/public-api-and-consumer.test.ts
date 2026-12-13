@@ -1,7 +1,7 @@
 // Test classification: integration
 // Review status: Not Reviewed
 // Evidence: synthetic
-// Scope: Exercises BPSRUN-42 clean-project subpath exports without ReleaseReady network access and verifies the public API surface guard fails if any declared export is removed.
+// Scope: Exercises BPSRUN-42 clean-project subpath exports without BuildProveShip network access and verifies the public API surface guard fails if any declared export is removed.
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -13,7 +13,7 @@ import {
 import { REPOSITORY_ROOT } from "../../src/execution/reviewed-scenarios";
 
 describe("BPSRUN-42 public API surface and clean-project compatibility", () => {
-  it("verifies all declared subpath exports exist and require no ReleaseReady dependencies", () => {
+  it("verifies all declared subpath exports exist and require no BuildProveShip dependencies", () => {
     const spec = JSON.parse(
       readFileSync(
         path.join(REPOSITORY_ROOT, "public-api-surface.json"),

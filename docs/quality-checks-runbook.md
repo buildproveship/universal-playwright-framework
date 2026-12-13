@@ -17,7 +17,7 @@ pnpm run check:review-pins
 - **Successful standalone & synthetic runs**: `pnpm run test:vitest` and `pnpm run execute:synthetic` (runs the owned loopback synthetic fixture with strict route guards).
 - **Invalid input rejection**: `node --test dist/cucumber/scripts/data-references.test.js` and `node --test dist/cucumber/scripts/feature-validation.test.js` verify malformed inputs, unapproved origins, and non-matching step manifests fail closed before browser launch.
 - **Timeout & cancellation**: `node --test dist/cucumber/scripts/runtime-login-cleanup-deadline.test.js` and `pnpm run test:vitest` (`execution-decomposition.test.ts`) exercise bounded deadlines and `AbortSignal` worker termination without claiming success.
-- **Cleanup failure visibility**: `node --test dist/cucumber/scripts/teardown-evidence.test.js` and `tests/unit/data-provider.test.ts` verify teardown/release failures remain explicitly reported alongside the original test result.
+- **Cleanup failure visibility**: `node --test dist/cucumber/scripts/teardown-evidence.test.js dist/cucumber/scripts/teardown-worker.test.js` and `tests/unit/data-provider.test.ts` verify teardown/release failures remain explicitly reported alongside the original test result.
 
 ## 3. Unavailable Hosted Checks
 

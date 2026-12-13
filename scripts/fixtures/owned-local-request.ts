@@ -4,6 +4,8 @@
 // Scope: Shared synthetic owned-local v2 request for the adapter tests; it exercises no behaviour itself.
 import {
   getOwnedLocalReview,
+  executeOwnedLocalAdapter,
+  type OwnedLocalContext,
   type OwnedLocalRequest,
 } from "../../src/adapter/v2";
 
@@ -44,4 +46,31 @@ export async function requestFor(
       retryCount: 0,
     },
   };
+}
+
+/** Acquisition gate double that always admits the run. */
+export const resolved = (): Promise<void> => Promise.resolve();
+
+export function owner(request: OwnedLocalRequest): OwnedLocalContext {
+  return {
+    version: 2,
+    authorization: "owned-local",
+    callerId: "synthetic-controller",
+    request,
+    approval: { active: true, expiresAt: Date.now() + 60000 },
+    ...(process.env.RR139_SYSTEM_CHROMIUM === "1"
+      ? { browserExecutablePath: "/usr/bin/chromium" as const }
+      : {}),
+  };
+}
+
+/** Runs `request` through the v2 adapter as its owner, with acquisition always admitted. */
+export function asOwner(request: OwnedLocalRequest, signal?: AbortSignal) {
+  return executeOwnedLocalAdapter(request, owner(request), signal, resolved);
+}
+/** Runs the reviewed request for `origin` through the v2 adapter as its owner. */
+export async function runOwned(origin?: string) {
+  const request = await requestFor(origin);
+  const result = await asOwner(request);
+  return { request, result };
 }

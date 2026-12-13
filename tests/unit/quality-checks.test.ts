@@ -14,7 +14,7 @@ describe("BPSRUN-44 reproducible quality checks and runbook", () => {
       checkName: "hosted-acceptance-rrdplat-12",
       blocker: "Hosted portal credentials are unavailable in standalone CI",
       requiredOwnerAction:
-        "Run hosted verification in authorized ReleaseReady environment",
+        "Run hosted verification in authorized BuildProveShip environment",
     });
     expect(report).toEqual({
       checkName: "hosted-acceptance-rrdplat-12",
@@ -22,7 +22,7 @@ describe("BPSRUN-44 reproducible quality checks and runbook", () => {
       certifiesHosted: false,
       blocker: "Hosted portal credentials are unavailable in standalone CI",
       requiredOwnerAction:
-        "Run hosted verification in authorized ReleaseReady environment",
+        "Run hosted verification in authorized BuildProveShip environment",
     });
     expect(() =>
       reportUnavailableCheck({

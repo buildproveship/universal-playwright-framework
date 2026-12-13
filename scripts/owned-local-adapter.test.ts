@@ -9,7 +9,6 @@ import {
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import * as adapterV2 from "../src/adapter/v2";
-import * as engine from "../src/execution";
 
 test("Given the installed public API, an owned-local request has a separate v2 entrypoint", () => {
   assert.equal(typeof adapterV2.executeOwnedLocalAdapter, "function");
@@ -22,29 +21,17 @@ import { mock } from "node:test";
 import {
   executeOwnedLocalAdapter,
   validateOwnedLocalEvidence,
-  type OwnedLocalRequest,
-  type OwnedLocalContext,
   type OwnedLocalResult,
 } from "../src/adapter/v2";
 import { executeAdapter } from "../src/adapter/v1";
 import { examples } from "../features/adapter/examples";
-import { requestFor } from "./fixtures/owned-local-request";
-
-/** Acquisition gate double that always admits the run. */
-const resolved = (): Promise<void> => Promise.resolve();
-
-function owner(request: OwnedLocalRequest): OwnedLocalContext {
-  return {
-    version: 2,
-    authorization: "owned-local",
-    callerId: "synthetic-controller",
-    request,
-    approval: { active: true, expiresAt: Date.now() + 60000 },
-    ...(process.env.RR139_SYSTEM_CHROMIUM === "1"
-      ? { browserExecutablePath: "/usr/bin/chromium" as const }
-      : {}),
-  };
-}
+import {
+  requestFor,
+  owner,
+  resolved,
+  runOwned,
+  asOwner,
+} from "./fixtures/owned-local-request";
 
 test("Given diagnostic browser selection, only an explicit opt-in overrides pinned Playwright", async () => {
   const request = await requestFor();
@@ -139,7 +126,7 @@ async function syntheticTarget(broken = false, renamed = false) {
     requests++;
     response.setHeader("content-type", "text/html");
     response.end(
-      `<!doctype html><h1>${renamed ? "Welcome back" : "Sign in to ReleaseReady"}</h1><button onclick="showRegistration()">${renamed ? "New here? Create an account" : "New here? Create your ReleaseReady account"}</button><script>function showRegistration(){document.body.innerHTML='<h1>${broken ? "Wrong screen" : renamed ? "Your next release starts here." : "Create your account"}</h1><button onclick=location.reload()>${renamed ? "Sign in" : "Already have an account? Sign in"}</button>'}</script>`,
+      `<!doctype html><h1>${renamed ? "Welcome back" : "Sign in to BuildProveShip"}</h1><button onclick="showRegistration()">${renamed ? "New here? Create an account" : "New here? Create your BuildProveShip account"}</button><script>function showRegistration(){document.body.innerHTML='<h1>${broken ? "Wrong screen" : renamed ? "Your next release starts here." : "Create your account"}</h1><button onclick=location.reload()>${renamed ? "Sign in" : "Already have an account? Sign in"}</button>'}</script>`,
     );
   });
   const url = await listenOnLoopback(server);
@@ -148,17 +135,6 @@ async function syntheticTarget(broken = false, renamed = false) {
     requests: () => requests,
     stop: () => closeLoopbackServer(server),
   };
-}
-
-/** Runs `request` through the v2 adapter as its owner, with acquisition always admitted. */
-function asOwner(request: OwnedLocalRequest, signal?: AbortSignal) {
-  return executeOwnedLocalAdapter(request, owner(request), signal, resolved);
-}
-/** Runs the reviewed request for `origin` through the v2 adapter as its owner. */
-async function runOwned(origin?: string) {
-  const request = await requestFor(origin);
-  const result = await asOwner(request);
-  return { request, result };
 }
 
 test("Given an approved owned loopback target, the real browser navigates it once and validates saved evidence without replay", async () => {
@@ -255,7 +231,7 @@ test("Given a target with renamed sign-in copy, labels passed in the request mak
     );
     assert.equal(passed.accepted, true);
     assert.equal(passed.report.status, "passed");
-    // Without labels the 2.0.0 defaults apply and the renamed copy is a real failure.
+    // Without labels the framework defaults apply and the renamed copy is a real failure.
     const withoutLabels = await requestFor(target.origin);
     const failed = await executeOwnedLocalAdapter(
       withoutLabels,
@@ -427,111 +403,6 @@ test("Given cancellation during a target navigation, only the acquired browser s
     await closeLoopbackServer(server);
   }
 });
-
-for (const hasBusinessEvidence of [false, true]) {
-  test(
-    hasBusinessEvidence
-      ? "Given business steps pass but cleanup fails, the scenario stays incomplete with its actual step evidence"
-      : "Given the worker supplies no business-step evidence, an operational failure stays incomplete with its original cleanup",
-    async () => {
-      const failure = hasBusinessEvidence ? "context-close" : "worker-start";
-      const diagnosticReference = "00000000-0000-4000-8000-000000000000";
-      const resourceCleanup = {
-        status: "unknown" as const,
-        failures: [failure],
-        browserProcessStopped: null,
-        blockedTargetRequestCount: 0,
-      };
-      const dataRestoration = {
-        status: "unknown" as const,
-        operationPerformed: false as const,
-      };
-      const scenarios = [
-        {
-          scenarioId: "local-demo-navigation",
-          status: "failed" as const,
-          ...(hasBusinessEvidence
-            ? {
-                cucumber: {
-                  featureName: "Execute reviewed synthetic scenarios",
-                  scenarioName:
-                    "A visitor opens account registration and returns to sign in",
-                  steps: [
-                    "the synthetic reviewed page is open",
-                    "I open owned local account registration",
-                    "the owned local account registration page is visible",
-                    "I return from owned local account registration to sign in",
-                    "the owned local sign in page is visible",
-                  ].map((name) => ({ name, status: "passed" as const })),
-                },
-              }
-            : {}),
-          cleanupStatus: "unknown" as const,
-          cleanupFailures: [failure],
-          workerStopped: true,
-        },
-      ];
-      const engineFailure = mock.method(
-        engine,
-        "executeReviewedScenarios",
-        () =>
-          Promise.resolve({
-            diagnosticReference,
-            status: "failed" as const,
-            resourceCleanup,
-            dataRestoration,
-            scenarios,
-            attemptCount: 1,
-            attempts: [
-              {
-                attemptNumber: 1,
-                diagnosticReference,
-                status: "failed" as const,
-                resourceCleanup,
-                dataRestoration,
-                scenarios,
-              },
-            ],
-          }),
-      );
-      try {
-        const { request, result } = await runOwned();
-        assert.equal(result.accepted, true);
-        assert.equal(result.report.status, "incomplete");
-        assert.equal(result.report.attempts[0].status, "incomplete");
-        assert.equal(result.report.scenarios[0].status, "incomplete");
-        assert.equal(
-          result.report.scenarios[0].evidenceStatus,
-          hasBusinessEvidence ? "available" : "unavailable",
-        );
-        assert.deepEqual(
-          result.report.scenarios[0].steps,
-          scenarios[0].cucumber?.steps ?? [],
-        );
-        assert.equal(
-          result.report.attempts[0].scenarios[0].status,
-          "incomplete",
-        );
-        assert.equal(result.report.totals.scenarioOutcomes.failed, 0);
-        assert.equal(result.report.totals.scenarioOutcomes.incomplete, 1);
-        const forged = structuredClone(result);
-        forged.report.scenarios[0].status = "failed";
-        forged.report.attempts[0].scenarios[0].status = "failed";
-        forged.report.totals.scenarioOutcomes.incomplete = 0;
-        forged.report.totals.scenarioOutcomes.failed = 1;
-        assert.equal(validateOwnedLocalEvidence(request, forged), false);
-        assert.deepEqual(result.lifecycle.resourceCleanup.failures, [failure]);
-        assert.equal(
-          result.lifecycle.resourceCleanup.browserProcessStopped,
-          null,
-        );
-        assert.equal(validateOwnedLocalEvidence(request, result), true);
-      } finally {
-        engineFailure.mock.restore();
-      }
-    },
-  );
-}
 
 test("Given the public v2 export, HTTP schemas retain strict bounded request and outcome shapes", () => {
   const requestSchema: Record<string, unknown> =

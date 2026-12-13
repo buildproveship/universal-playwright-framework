@@ -1,6 +1,6 @@
 # RRDSCRUM-207 owned public navigation reconciliation
 
-The approved ReleaseReady sign-in screen no longer offers the demo entry used by
+The approved BuildProveShip sign-in screen no longer offers the demo entry used by
 the synthetic owned-local fixture. The replacement follows existing public UI:
 Sign in → Create your account → Sign in. It submits no registration data, acquires
 no account/session and introduces no authentication shortcut or design change.

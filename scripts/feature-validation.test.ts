@@ -2,6 +2,14 @@
 // Review status: Not Reviewed
 // Evidence: synthetic
 // Scope: Validates reviewed synthetic feature files and approved-scenario selection against repository fixtures and temporary workspaces; it does not execute any scenario or browser.
+import { createRequire } from "node:module";
+import { loadSources } from "@cucumber/cucumber/api";
+import { extractGherkinTestIdentities } from "../src/identity/extract";
+import {
+  loadReviewedScenarios,
+  runtimePackagePath,
+} from "../src/execution/reviewed-scenarios";
+
 import assert from "node:assert/strict";
 import {
   copyFileSync,
@@ -438,4 +446,51 @@ test("selects only approved IDs with matching tags and rejects empty or stale ap
   } finally {
     rmSync(workspace, { recursive: true, force: true });
   }
+});
+
+test("Gherkin 43 keeps one reviewed identity while Cucumber expands the tagged outline", async (t) => {
+  const cucumber = createRequire(require.resolve("@cucumber/cucumber"));
+  const parser = "@cucumber/gherkin";
+  assert.equal(cucumber.resolve(parser), require.resolve(parser));
+  assert.match(
+    readFileSync(runtimePackagePath(parser), "utf8"),
+    /"version":\s*"43\./,
+  );
+  await loadReviewedScenarios();
+  const cwd = mkdtempSync(path.join(tmpdir(), "bps-outline-"));
+  t.after(() => {
+    rmSync(cwd, { recursive: true, force: true });
+  });
+  const file = "owned.feature";
+  const source = `Feature: Checkout
+  Rule: Owned examples
+    @scenario-id=owned-43
+    Scenario Outline: Pick <item>
+      Given I pick <item>
+      Examples:
+        | item |
+        | blue |
+        | red  |
+`;
+  writeFileSync(path.join(cwd, file), source);
+  const identities = extractGherkinTestIdentities(file, source);
+  assert.deepEqual(
+    identities.map(({ id, stable }) => ({ id, stable })),
+    [{ id: "owned-43", stable: true }],
+  );
+  const plan = await loadSources(
+    {
+      paths: [file],
+      defaultDialect: "en",
+      names: [],
+      tagExpression: "@scenario-id=owned-43",
+      order: "defined",
+    },
+    { cwd },
+  );
+  assert.deepEqual(plan.errors, []);
+  assert.deepEqual(
+    plan.plan.map(({ name }) => name),
+    ["Pick blue", "Pick red"],
+  );
 });
