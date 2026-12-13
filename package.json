@@ -94,7 +94,8 @@
     "test:readiness": "tsc -p tests/readiness/tsconfig.json && playwright test --config tests/readiness/playwright.config.ts",
     "prepack": "pnpm run build",
     "prepare": "buildproveship-hooks install",
-    "test:affected": "vitest run --changed"
+    "test:affected": "vitest run --changed",
+    "check:arch": "bps-arch-guard"
   },
   "keywords": [
     "playwright",
@@ -115,7 +116,7 @@
   },
   "devDependencies": {
     "@cucumber/cucumber": "13.3.0",
-    "@pamirascent/code-governance": "^14.31.0",
+    "@pamirascent/code-governance": "^14.32.0",
     "@types/node": "^22.20.5",
     "eslint": "10.13.0",
     "eslint-plugin-playwright": "^2.12.2",
@@ -160,5 +161,12 @@
   "prettier": "@pamirascent/code-governance/prettier",
   "publishConfig": {
     "registry": "https://npm.pkg.github.com"
+  },
+  "buildproveship-hooks": {
+    "push-policy": "hosted-merge-gate",
+    "hosted-status-check": "ci / ci",
+    "pre-commit": [
+      "node node_modules/@pamirascent/code-governance/guardrails/arch-cli.js --staged"
+    ]
   }
 }

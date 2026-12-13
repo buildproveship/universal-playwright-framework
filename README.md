@@ -51,8 +51,7 @@ npm test
 `npm run test:unit` (no browser) and `npm run test:browser` (the suites that launch
 a browser or a local server, including the readiness tests). ESLint, Prettier and
 the tsconfig base come from the shared `@pamirascent/code-governance` package, which
-installs from GitHub Packages: locally, `export NODE_AUTH_TOKEN=$(gh auth token)`
-(a token with `read:packages`) before `npm ci`. The husky pre-push hook runs
+installs anonymously from public npm. The Linux PR gate runs
 `npm run check` (including unit tests); the browser suites run locally on demand. The individual suites are listed under `scripts` in
 `package.json`.
 
