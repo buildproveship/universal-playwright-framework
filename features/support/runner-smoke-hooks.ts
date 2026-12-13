@@ -63,6 +63,21 @@ Before(async function (this: RunnerSmokeWorld) {
   this.context = await browser.newContext(
     videosDir ? { recordVideo: { dir: videosDir } } : undefined,
   );
+  const approvedOrigin = new URL(baseUrl).origin;
+  await this.context.route("**/*", async (route) => {
+    let requestOrigin: string;
+    try {
+      requestOrigin = new URL(route.request().url()).origin;
+    } catch {
+      await route.abort("blockedbyclient");
+      return;
+    }
+    if (requestOrigin !== approvedOrigin) {
+      await route.abort("blockedbyclient");
+      return;
+    }
+    await route.continue();
+  });
   await this.context.tracing.start({ screenshots: true, snapshots: true });
   this.page = await this.context.newPage();
   this.page.setDefaultTimeout(10_000);

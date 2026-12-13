@@ -2,6 +2,12 @@
 import { runRunner } from "./cli";
 import { readRunnerEnv } from "./env";
 
-void runRunner(readRunnerEnv()).then((code) => {
-  process.exitCode = code;
-});
+void runRunner(readRunnerEnv())
+  .then((code) => {
+    process.exitCode = code;
+  })
+  .catch((error: unknown) => {
+    const message = error instanceof Error ? error.message : "Runner failed";
+    process.stderr.write(`Config error: ${message}\n`);
+    process.exitCode = 2;
+  });

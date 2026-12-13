@@ -3,6 +3,7 @@
 // Evidence: synthetic
 // Scope: Exercises runRunner end-to-end with stubbed suite execution, checking exit codes 0/1/2, symlink/duplicate-run guards, summary.json output, and secret/query log sanitization.
 import {
+  chmodSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -14,6 +15,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   collectSensitiveValues,
+  createSanitizingLineWriter,
   runRunner,
   sanitizeChildOutput,
 } from "../../src/runner/cli";
@@ -91,18 +93,29 @@ describe("RRDPLAT-96 runner CLI entrypoint", () => {
     try {
       const logs: string[] = [];
       const tokenCanary = ["tdm", "canary", "value", "96"].join("-");
+      const shortToken = ["a", "b", "c"].join("");
       const secrets = collectSensitiveValues({
         TDM_TOKEN: tokenCanary,
+        SHORT_KEY: shortToken,
         RR_SUITE: "smoke",
       });
-      expect(secrets).toEqual([tokenCanary]);
+      expect(secrets).toEqual([tokenCanary, shortToken]);
       expect(
         sanitizeChildOutput(
-          `GET https://uat.example.test/auth?token=abc123 failed with ${tokenCanary}`,
+          `GET https://uat.example.test/reset/secret-token?token=${shortToken} failed with ${tokenCanary}`,
           secrets,
         ),
-      ).toBe(
-        "GET https://uat.example.test/auth?[REDACTED] failed with [REDACTED]",
+      ).toBe("GET https://uat.example.test/[REDACTED] failed with [REDACTED]");
+
+      const streamed: string[] = [];
+      const writer = createSanitizingLineWriter(secrets, (text) =>
+        streamed.push(text),
+      );
+      writer.push(`prefix ${tokenCanary.slice(0, 6)}`);
+      writer.push(`${tokenCanary.slice(6)} suffix\nnext ${shortToken}`);
+      writer.flush();
+      expect(streamed.join("")).toBe(
+        "prefix [REDACTED] suffix\nnext [REDACTED]",
       );
 
       const code = await runRunner(
@@ -191,6 +204,38 @@ describe("RRDPLAT-96 runner CLI entrypoint", () => {
       ) as { exitCode: number };
       expect(summary.exitCode).toBe(1);
     } finally {
+      rmSync(outDir, { recursive: true, force: true });
+    }
+  });
+
+  it("returns exit code 2 when writing summary.json fails on a read-only run directory", async () => {
+    const outDir = mkdtempSync(path.join(tmpdir(), "pw-runner-ro-"));
+    const errors: string[] = [];
+    const runDir = path.join(outDir, "ro-run-1");
+    try {
+      const code = await runRunner(
+        {
+          RR_BASE_URL: "http://127.0.0.1:9000",
+          RR_SUITE: "smoke",
+          RR_RUN_ID: "ro-run-1",
+          RR_OUT_DIR: outDir,
+        },
+        {
+          executeSuite: (_config, targetRunDir) => {
+            chmodSync(targetRunDir, 0o555);
+            return Promise.resolve({
+              processExitCode: 0,
+              totals: { total: 1, passed: 1, failed: 0, skipped: 0 },
+            });
+          },
+          stdout: () => undefined,
+          stderr: (line) => errors.push(line),
+        },
+      );
+      expect(code).toBe(2);
+      expect(errors.join("\n")).toMatch(/Config error:/);
+    } finally {
+      chmodSync(runDir, 0o755);
       rmSync(outDir, { recursive: true, force: true });
     }
   });

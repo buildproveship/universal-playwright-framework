@@ -15,6 +15,11 @@ Given(
     this.lastResponse = await this.page.goto(this.baseUrl, {
       waitUntil: "domcontentloaded",
     });
+    assert.equal(
+      new URL(this.page.url()).origin,
+      new URL(this.baseUrl).origin,
+      "Expected navigation to remain on the approved target origin",
+    );
   },
 );
 

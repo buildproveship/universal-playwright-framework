@@ -46,7 +46,7 @@ export function collectSensitiveValues(env: RunnerEnv): readonly string[] {
   for (const [key, value] of Object.entries(env)) {
     if (
       value !== undefined &&
-      value.length >= 6 &&
+      value.length > 0 &&
       SENSITIVE_ENV_KEY.test(key)
     ) {
       values.push(value);
@@ -59,11 +59,57 @@ export function sanitizeChildOutput(
   text: string,
   secrets: readonly string[],
 ): string {
-  let clean = text.replace(/\?[^\s"'<>#]+/g, "?[REDACTED]");
+  let clean = text
+    .replace(
+      /(https?:\/\/[^\s"'<>/?#]+)((?:\/[^\s"'<>?#]+|\?[^\s"'<>#]*|#[^\s"'<>]*)+)/gi,
+      "$1/[REDACTED]",
+    )
+    .replace(/(^|[\s"'<])(\?[^\s"'<>#]+)/g, "$1?[REDACTED]");
   for (const secret of secrets) {
     clean = clean.split(secret).join("[REDACTED]");
   }
   return clean;
+}
+
+export function createSanitizingLineWriter(
+  secrets: readonly string[],
+  write: (text: string) => void,
+): { push: (chunk: string) => void; flush: () => void } {
+  const maxSecretLen = secrets.reduce(
+    (max, secret) => Math.max(max, secret.length),
+    0,
+  );
+  const carrySize = Math.max(maxSecretLen - 1, 256);
+  const maxBuffer = 64 * 1024;
+  let buffer = "";
+
+  const flushSegment = (segment: string) => {
+    if (segment.length > 0) {
+      write(sanitizeChildOutput(segment, secrets));
+    }
+  };
+
+  return {
+    push(chunk: string) {
+      buffer += chunk;
+      const lastNewline = buffer.lastIndexOf("\n");
+      if (lastNewline !== -1) {
+        const ready = buffer.slice(0, lastNewline + 1);
+        buffer = buffer.slice(lastNewline + 1);
+        flushSegment(ready);
+      }
+      if (buffer.length > maxBuffer) {
+        const splitAt = Math.max(0, buffer.length - carrySize);
+        const ready = buffer.slice(0, splitAt);
+        buffer = buffer.slice(splitAt);
+        flushSegment(ready);
+      }
+    },
+    flush() {
+      flushSegment(buffer);
+      buffer = "";
+    },
+  };
 }
 
 function defaultRepositoryRoot(): string {
@@ -148,15 +194,23 @@ async function defaultExecuteSuite(
         RR_RUN_ID: config.runId,
       },
     });
+    const stdoutWriter = createSanitizingLineWriter(secrets, (text) => {
+      process.stdout.write(text);
+    });
+    const stderrWriter = createSanitizingLineWriter(secrets, (text) => {
+      process.stderr.write(text);
+    });
     child.stdout.setEncoding("utf8");
     child.stderr.setEncoding("utf8");
     child.stdout.on("data", (chunk: string) => {
-      process.stdout.write(sanitizeChildOutput(chunk, secrets));
+      stdoutWriter.push(chunk);
     });
     child.stderr.on("data", (chunk: string) => {
-      process.stderr.write(sanitizeChildOutput(chunk, secrets));
+      stderrWriter.push(chunk);
     });
     child.once("error", (err) => {
+      stdoutWriter.flush();
+      stderrWriter.flush();
       resolveResult({
         spawnError: sanitizeChildOutput(err.message, secrets),
         processExitCode: null,
@@ -164,6 +218,8 @@ async function defaultExecuteSuite(
       });
     });
     child.once("close", (code) => {
+      stdoutWriter.flush();
+      stderrWriter.flush();
       resolveResult({
         processExitCode: code,
         totals: readTotalsFallback(reportPath, code),
@@ -270,11 +326,18 @@ export async function runRunner(
     durationMs: Date.now() - started,
     processExitCode: execution.processExitCode,
   });
-  writeFileSync(
-    join(runDir, "summary.json"),
-    `${JSON.stringify(summary, null, 2)}\n`,
-    { flag: "wx" },
-  );
+  try {
+    writeFileSync(
+      join(runDir, "summary.json"),
+      `${JSON.stringify(summary, null, 2)}\n`,
+      { flag: "wx" },
+    );
+  } catch (error) {
+    const message =
+      error instanceof Error ? error.message : "Unable to write summary.json.";
+    dependencies.stderr(`Config error: ${message}`);
+    return exitCodeFor("config-error");
+  }
   dependencies.stdout(
     `Run ${config.runId}: ${String(summary.totals.passed)} passed, ${String(summary.totals.failed)} failed, exit ${String(summary.exitCode)}`,
   );

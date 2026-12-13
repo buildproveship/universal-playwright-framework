@@ -123,7 +123,9 @@ export function buildSummary(input: {
   readonly durationMs: number;
   readonly processExitCode?: number | null;
 }): RunnerSummary {
-  const code = exitCodeFor(input.totals, input.processExitCode ?? 0);
+  const processExitCode =
+    input.processExitCode === undefined ? 0 : input.processExitCode;
+  const code = exitCodeFor(input.totals, processExitCode);
   return {
     schemaVersion: 1,
     runId: input.runId,

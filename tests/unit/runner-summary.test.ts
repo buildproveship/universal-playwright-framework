@@ -45,6 +45,9 @@ describe("RRDPLAT-96 runner summary and exit codes", () => {
     expect(exitCodeFor({ total: 1, passed: 1, failed: 0, skipped: 0 }, 1)).toBe(
       1,
     );
+    expect(
+      exitCodeFor({ total: 1, passed: 1, failed: 0, skipped: 0 }, null),
+    ).toBe(1);
     expect(exitCodeFor({ total: 1, passed: 1, failed: 0, skipped: 0 }, 2)).toBe(
       2,
     );
@@ -82,5 +85,16 @@ describe("RRDPLAT-96 runner summary and exit codes", () => {
       processExitCode: 1,
     });
     expect(mismatchedExit.exitCode).toBe(1);
+
+    const signalExit = buildSummary({
+      runId: "run-125",
+      target: new URL("https://uat.buildproveship.com/app"),
+      suite: "regression",
+      workers: 2,
+      totals: { total: 2, passed: 2, failed: 0, skipped: 0 },
+      durationMs: 420,
+      processExitCode: null,
+    });
+    expect(signalExit.exitCode).toBe(1);
   });
 });

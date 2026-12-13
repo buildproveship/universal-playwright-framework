@@ -64,6 +64,7 @@ installs anonymously from public npm. The Linux PR gate runs
 ```bash
 docker build --platform linux/arm64 -t bps-playwright-runner:local .
 docker run --rm --init \
+  --network container:<target-container> \
   -e RR_BASE_URL=http://127.0.0.1:8080 \
   -e RR_SUITE=smoke \
   -v "$PWD/out:/out" \
@@ -76,21 +77,21 @@ Phase-1 UAT SSM Run Command example (host mounts `/out` and uploads `$RR_OUT_DIR
 docker run --rm --init \
   -e RR_BASE_URL=https://uat.buildproveship.com \
   -e RR_ALLOWED_TARGET_HOSTS=uat.buildproveship.com \
-  -e RR_SUITE=regression \
+  -e RR_SUITE=smoke \
   -e RR_WORKERS=2 \
   -v /var/lib/bps/out:/out \
   "$ECR_REGISTRY/buildproveship/runner-playwright:main-arm64"
 ```
 
-| Env var                   | Required     | Default / meaning                                                                                                                                                        |
-| ------------------------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `RR_BASE_URL`             | yes          | Target HTTP(S) URL without embedded credentials, query parameters, or fragments.                                                                                         |
-| `RR_ALLOWED_TARGET_HOSTS` | non-loopback | Comma-separated exact HTTPS hostnames (empty by default; wildcards refused).                                                                                             |
-| `RR_SUITE`                | no           | `regression` (`smoke`, `regression`, `login-ui`, `reporting`, `input-preparation`, `adapter`, `retry-regression`, `default`).                                            |
-| `RR_TAGS`                 | no           | Optional Cucumber tag expression.                                                                                                                                        |
-| `RR_WORKERS`              | no           | `2` (integer `1..2`; ADR-003 `t4g` ceiling).                                                                                                                             |
-| `RR_RUN_ID`               | no           | Generated UUID (`[a-zA-Z0-9][a-zA-Z0-9_-]{0,95}`; must not already exist).                                                                                               |
-| `RR_OUT_DIR`              | no           | `/out` (absolute non-symlink path; writes `junit.xml`, `cucumber-report.json`, `summary.json`, `allure-results/`, `traces/`, `videos/` under `$RR_OUT_DIR/$RR_RUN_ID/`). |
+| Env var                   | Required     | Default / meaning                                                                                                                                                                                                        |
+| ------------------------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `RR_BASE_URL`             | yes          | Target HTTP(S) URL without embedded credentials, query parameters, or fragments.                                                                                                                                         |
+| `RR_ALLOWED_TARGET_HOSTS` | non-loopback | Comma-separated exact HTTPS hostnames (empty by default; wildcards refused).                                                                                                                                             |
+| `RR_SUITE`                | no           | `regression` (bundled synthetic suite; use `smoke` to navigate directly to `RR_BASE_URL` with approved-origin enforcement; also `login-ui`, `reporting`, `input-preparation`, `adapter`, `retry-regression`, `default`). |
+| `RR_TAGS`                 | no           | Optional Cucumber tag expression.                                                                                                                                                                                        |
+| `RR_WORKERS`              | no           | `2` (integer `1..2`; ADR-003 `t4g` ceiling).                                                                                                                                                                             |
+| `RR_RUN_ID`               | no           | Generated UUID (`[a-zA-Z0-9][a-zA-Z0-9_-]{0,95}`; must not already exist).                                                                                                                                               |
+| `RR_OUT_DIR`              | no           | `/out` (absolute non-symlink path; writes `junit.xml`, `cucumber-report.json`, `summary.json`, `allure-results/`, `traces/`, `videos/` under `$RR_OUT_DIR/$RR_RUN_ID/`).                                                 |
 
 Exit codes: `0` all scenarios passed (`skipped == 0`), `1` test failure (or skipped/zero scenarios), `2` config/setup error (including unapproved target URL).
 

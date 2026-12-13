@@ -13,16 +13,20 @@ const read = (relativePath: string): string =>
 describe("RRDPLAT-96 Playwright runner image and workflow contracts", () => {
   it("pins every Dockerfile FROM stage to the package.json Playwright version by digest and runs as pwuser", () => {
     const pkg = JSON.parse(read("package.json")) as {
-      dependencies: Record<string, string>;
+      dependencies?: Record<string, string>;
+      devDependencies?: Record<string, string>;
     };
-    const playwrightVersion = pkg.dependencies["@playwright/test"];
+    const playwrightVersion =
+      pkg.dependencies?.["@playwright/test"] ??
+      pkg.devDependencies?.["@playwright/test"];
+    expect(playwrightVersion).toBeTruthy();
     const dockerfile = read("Dockerfile");
     const froms = dockerfile.match(/^FROM .+$/gm) ?? [];
     expect(froms.length).toBeGreaterThanOrEqual(2);
     for (const line of froms) {
       expect(line).toMatch(
         new RegExp(
-          `^FROM mcr\\.microsoft\\.com/playwright:v${playwrightVersion.replaceAll(".", "\\.")}-noble@sha256:[0-9a-f]{64}( AS \\w+)?$`,
+          `^FROM mcr\\.microsoft\\.com/playwright:v${String(playwrightVersion).replaceAll(".", "\\.")}-noble@sha256:[0-9a-f]{64}( AS \\w+)?$`,
         ),
       );
     }
@@ -69,5 +73,9 @@ describe("RRDPLAT-96 Playwright runner image and workflow contracts", () => {
     expect(workflow).toContain("- features/**");
     expect(workflow).toContain("- fixtures/**");
     expect(workflow).not.toMatch(/releaseready/i);
+
+    const smokeHooks = read("features/support/runner-smoke-hooks.ts");
+    expect(smokeHooks).toContain("context.route");
+    expect(smokeHooks).toContain("requestOrigin !== approvedOrigin");
   });
 });
