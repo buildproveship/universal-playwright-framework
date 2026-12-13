@@ -1,0 +1,141 @@
+name: Docker runner image
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - Dockerfile
+      - .dockerignore
+      - docker/**
+      - src/runner/**
+      - features/runner-smoke.feature
+      - features/steps/runner-smoke.steps.ts
+      - features/support/runner-smoke-hooks.ts
+      - cucumber.json
+      - package.json
+      - pnpm-lock.yaml
+      - .github/workflows/docker.yml
+  push:
+    branches: [main]
+    paths:
+      - Dockerfile
+      - .dockerignore
+      - docker/**
+      - src/runner/**
+      - features/runner-smoke.feature
+      - features/steps/runner-smoke.steps.ts
+      - features/support/runner-smoke-hooks.ts
+      - cucumber.json
+      - package.json
+      - pnpm-lock.yaml
+      - .github/workflows/docker.yml
+  workflow_dispatch:
+
+concurrency:
+  group: docker-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  pr-docker:
+    name: docker / amd64 smoke and Trivy
+    if: github.event_name == 'pull_request' && !github.event.pull_request.draft
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Build linux/amd64 runner image
+        run: docker build --platform linux/amd64 -t bps-playwright-runner:pr .
+      - name: Scan image with Trivy (fail on CRITICAL)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: bps-playwright-runner:pr
+          format: table
+          exit-code: "1"
+          ignore-unfixed: true
+          severity: CRITICAL
+      - name: Smoke-run runner against nginx sidecar
+        run: |
+          set -euo pipefail
+          SITE_DIR="$(mktemp -d)"
+          OUT_DIR="$(mktemp -d)"
+          trap 'docker rm -f bps-smoke-nginx >/dev/null 2>&1 || true; rm -rf "$SITE_DIR" "$OUT_DIR"' EXIT
+          cat <<'EOF' > "$SITE_DIR/index.html"
+          <!doctype html>
+          <html lang="en">
+            <head><title>BuildProveShip Runner Smoke</title></head>
+            <body><main><h1>Smoke target ready</h1></main></body>
+          </html>
+          EOF
+          chmod -R a+rX "$SITE_DIR" "$OUT_DIR"
+          docker run -d --name bps-smoke-nginx \
+            -v "$SITE_DIR:/usr/share/nginx/html:ro" \
+            nginx:1.27-alpine@sha256:65645c7bb6a0661892a8b03b89d0743208a18dd2f3f17a54ef4b76fb8e2f2a10
+          docker run --rm --init \
+            --network container:bps-smoke-nginx \
+            -e RR_BASE_URL=http://127.0.0.1 \
+            -e RR_SUITE=smoke \
+            -e RR_WORKERS=1 \
+            -e RR_RUN_ID=ci-smoke \
+            -v "$OUT_DIR:/out" \
+            bps-playwright-runner:pr
+          test -f "$OUT_DIR/ci-smoke/summary.json"
+          jq -e '.exitCode == 0 and .totals.passed >= 1 and .target == "http://127.0.0.1"' "$OUT_DIR/ci-smoke/summary.json"
+          set +e
+          docker run --rm --init -e RR_BASE_URL=https://unapproved.example.com bps-playwright-runner:pr
+          rc=$?
+          set -e
+          test "$rc" -eq 2
+
+  arm64-release:
+    name: docker / arm64 build and ECR push
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        with:
+          platforms: arm64
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Configure AWS credentials (OIDC)
+        if: vars.AWS_ECR_PUSH_ROLE_ARN != ''
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ vars.AWS_ECR_PUSH_ROLE_ARN }}
+          aws-region: ap-south-1
+      - name: Log in to Amazon ECR
+        id: login-ecr
+        if: vars.AWS_ECR_PUSH_ROLE_ARN != ''
+        uses: aws-actions/amazon-ecr-login@4e2d8e39d7a39068ab482ed3757ebcfbe06f5e47 # v2.2.1
+      - name: Build and push linux/arm64 image to ECR
+        if: vars.AWS_ECR_PUSH_ROLE_ARN != ''
+        id: build-push
+        env:
+          REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+        run: |
+          set -euo pipefail
+          IMAGE="$REGISTRY/buildproveship/runner-playwright"
+          docker buildx build \
+            --platform linux/arm64 \
+            --push \
+            -t "$IMAGE:${{ github.sha }}" \
+            -t "$IMAGE:main" \
+            --metadata-file "${{ runner.temp }}/build-meta.json" \
+            .
+          jq -r '.["containerimage.digest"]' "${{ runner.temp }}/build-meta.json"
+      - name: Build linux/arm64 image offline (ECR role unset)
+        if: vars.AWS_ECR_PUSH_ROLE_ARN == ''
+        run: |
+          echo "AWS_ECR_PUSH_ROLE_ARN is unset; building linux/arm64 locally and skipping ECR push."
+          docker buildx build --platform linux/arm64 --load -t bps-playwright-runner:arm64 .

@@ -9,7 +9,7 @@ BuildProveShip. It provides:
 - optional `BasePage` / `BaseComponent` classes and the `waitForVisible` readiness helper.
 
 It is published to GitHub Packages with built output and an `exports` map.
-Consumers (BuildProveShip, releaseready-product-tests, test-data-management) depend on a
+Consumers (BuildProveShip, buildproveship-product-tests, test-data-management) depend on a
 semver range, never a git revision, and never build it:
 
 ```bash
@@ -56,6 +56,43 @@ the tsconfig base come from the shared `@pamirascent/code-governance` package, w
 installs anonymously from public npm. The Linux PR gate runs
 `pnpm run check` (including unit tests); the browser suites run locally on demand. The individual suites are listed under `scripts` in
 `package.json`.
+
+## Runner image
+
+`Dockerfile` packages the framework as an ARM64 + AMD64 one-shot container image (`pwuser`, Node 26/Playwright 1.65.1) for the phase-1 `t4g` UAT EC2 over SSM Run Command (against the CloudFront UAT URL, with `/out` mounted for S3 evidence upload) or on-demand GitHub Actions jobs.
+
+```bash
+docker build --platform linux/arm64 -t bps-playwright-runner:local .
+docker run --rm --init \
+  -e RR_BASE_URL=http://127.0.0.1:8080 \
+  -e RR_SUITE=smoke \
+  -v "$PWD/out:/out" \
+  bps-playwright-runner:local
+```
+
+Phase-1 UAT SSM Run Command example (host mounts `/out` and uploads `$RR_OUT_DIR/$RR_RUN_ID/` to S3 evidence):
+
+```bash
+docker run --rm --init \
+  -e RR_BASE_URL=https://uat.buildproveship.com \
+  -e RR_ALLOWED_TARGET_HOSTS=uat.buildproveship.com \
+  -e RR_SUITE=regression \
+  -e RR_WORKERS=2 \
+  -v /var/lib/bps/out:/out \
+  "$ECR_REGISTRY/buildproveship/runner-playwright:main"
+```
+
+| Env var                   | Required     | Default / meaning                                                                                                                             |
+| ------------------------- | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `RR_BASE_URL`             | yes          | Target HTTP(S) URL without embedded credentials.                                                                                              |
+| `RR_ALLOWED_TARGET_HOSTS` | non-loopback | Comma-separated exact HTTPS hostnames (empty by default; wildcards refused).                                                                  |
+| `RR_SUITE`                | no           | `regression` (`smoke`, `regression`, `login-ui`, `reporting`, `input-preparation`, `adapter`, `retry-regression`, `default`).                 |
+| `RR_TAGS`                 | no           | Optional Cucumber tag expression.                                                                                                             |
+| `RR_WORKERS`              | no           | `2` (integer `1..2`; ADR-003 `t4g` ceiling).                                                                                                  |
+| `RR_RUN_ID`               | no           | Generated UUID (`[a-zA-Z0-9][a-zA-Z0-9_-]{0,95}`).                                                                                            |
+| `RR_OUT_DIR`              | no           | `/out` (writes `junit.xml`, `cucumber-report.json`, `summary.json`, `allure-results/`, `traces/`, `videos/` under `$RR_OUT_DIR/$RR_RUN_ID/`). |
+
+Exit codes: `0` all scenarios passed, `1` test failure (or zero scenarios ran), `2` config/setup error (including unapproved target URL).
 
 ## Guides
 

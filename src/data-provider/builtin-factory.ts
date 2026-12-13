@@ -170,7 +170,7 @@ export function createBuiltInDataFactory(seed = 1) {
   };
 }
 
-/** Structural adapter for ReleaseReady TDM LifecycleProvider instances; requires no TDM package dependency. */
+/** Structural adapter for BuildProveShip TDM LifecycleProvider instances; requires no TDM package dependency. */
 export function createTdmProviderAdapter(
   provider: TestDataProvider,
 ): TestDataProvider {

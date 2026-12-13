@@ -5,9 +5,6 @@
   ".gitleaks-baseline.json": {
     "retired-reference": 2
   },
-  "README.md": {
-    "retired-reference": 1
-  },
   "docs/history/authoring-validation.md": {
     "retired-reference": 3
   },
@@ -29,9 +26,6 @@
   "features/execution/support/hooks.ts": {
     "environment": 6
   },
-  "features/input-preparation/steps.ts": {
-    "lines": 617
-  },
   "features/steps/rrdweb-8-local-pilot.steps.ts": {
     "retired-reference": 1
   },
@@ -49,9 +43,7 @@
     "environment": 5
   },
   "scripts/private-starter.ts": {
-    "lines": 546,
     "retired-reference": 2,
-    "console": 3,
     "environment": 1
   },
   "skills/buildproveship-code-quality/SKILL.md": {
@@ -66,9 +58,6 @@
   "src/adapter/imported-v1.ts": {
     "lines": 566,
     "retired-reference": 2
-  },
-  "src/data-provider/builtin-factory.ts": {
-    "retired-reference": 1
   },
   "src/execution/options.ts": {
     "environment": 2

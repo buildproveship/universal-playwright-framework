@@ -193,15 +193,21 @@ Then(
   },
 );
 
+async function assertSingleLocalSubmission(
+  world: LocalPilotWorld,
+): Promise<void> {
+  const page = pilotPage(world);
+  await expect(page.locator("#overlay")).toHaveAttribute(
+    "data-submissions",
+    "1",
+  );
+  assert.deepEqual(world.requestUrls, []);
+}
+
 Then(
   "no customer target request or extra submission occurs",
   async function (this: LocalPilotWorld) {
-    const page = pilotPage(this);
-    await expect(page.locator("#overlay")).toHaveAttribute(
-      "data-submissions",
-      "1",
-    );
-    assert.deepEqual(this.requestUrls, []);
+    await assertSingleLocalSubmission(this);
   },
 );
 
@@ -254,12 +260,7 @@ Then(
 Then(
   "no retry or follow-up request occurs",
   async function (this: LocalPilotWorld) {
-    const page = pilotPage(this);
-    await expect(page.locator("#overlay")).toHaveAttribute(
-      "data-submissions",
-      "1",
-    );
-    assert.deepEqual(this.requestUrls, []);
+    await assertSingleLocalSubmission(this);
   },
 );
 
