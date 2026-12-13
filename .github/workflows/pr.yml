@@ -54,6 +54,13 @@ jobs:
         if: steps.paths.outputs.docs != 'true'
       - run: pnpm install --frozen-lockfile --ignore-scripts
         if: steps.paths.outputs.docs != 'true'
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        if: steps.paths.outputs.docs != 'true'
+        with:
+          path: ~/.cache/ms-playwright
+          key: chromium-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
+      - run: pnpm exec playwright install --with-deps chromium
+        if: steps.paths.outputs.docs != 'true'
       - name: Check architecture against the PR base
         if: steps.paths.outputs.docs != 'true'
         env:
