@@ -8,26 +8,14 @@
   "docs/history/authoring-validation.md": {
     "retired-reference": 3
   },
-  "docs/history/rr207-owned-registration-navigation.md": {
-    "retired-reference": 1
-  },
-  "docs/history/rrdscrum-207-playwright-compatibility.md": {
-    "retired-reference": 1
-  },
   "docs/history/rrdweb-3-acceptance-evidence.md": {
-    "retired-reference": 3
-  },
-  "docs/history/rrdweb-8-acceptance-evidence.md": {
-    "retired-reference": 1
+    "retired-reference": 2
   },
   "features/execution/steps.ts": {
     "environment": 1
   },
   "features/execution/support/hooks.ts": {
     "environment": 6
-  },
-  "features/steps/rrdweb-8-local-pilot.steps.ts": {
-    "retired-reference": 1
   },
   "features/support/hooks.ts": {
     "environment": 1
@@ -43,7 +31,6 @@
     "environment": 5
   },
   "scripts/private-starter.ts": {
-    "retired-reference": 2,
     "environment": 1
   },
   "skills/buildproveship-code-quality/SKILL.md": {
@@ -56,14 +43,10 @@
     "retired-reference": 2
   },
   "src/adapter/imported-v1.ts": {
-    "lines": 566,
     "retired-reference": 2
   },
   "src/execution/options.ts": {
     "environment": 2
-  },
-  "src/execution/owned-local-labels.ts": {
-    "retired-reference": 2
   },
   "src/execution/process-control.ts": {
     "environment": 1

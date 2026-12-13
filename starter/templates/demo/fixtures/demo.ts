@@ -11,7 +11,7 @@ export const test = base.extend<{ demo: DemoPage }>({
         "cache-control": "no-store",
       });
       response.end(
-        "<!doctype html><html><head><title>Owned synthetic demo</title></head><body><h1>ReleaseReady synthetic demo</h1><button onclick=\"document.querySelector('output').textContent='Confirmed'\">Confirm demo</button><output role=\"status\">Ready</output></body></html>",
+        "<!doctype html><html><head><title>Owned synthetic demo</title></head><body><h1>BuildProveShip synthetic demo</h1><button onclick=\"document.querySelector('output').textContent='Confirmed'\">Confirm demo</button><output role=\"status\">Ready</output></body></html>",
       );
     });
     await new Promise<void>((resolve, reject) => {

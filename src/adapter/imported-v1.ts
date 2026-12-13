@@ -1,7 +1,4 @@
-import { referenceSchema } from "../schema/reference";
-import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
-import path from "node:path";
+import { referenceSchema as reference } from "../schema/reference";
 import { isDeepStrictEqual } from "node:util";
 import type { BrowserContext, Page, Browser } from "@playwright/test";
 import { z } from "zod";
@@ -11,16 +8,16 @@ import {
 } from "../execution/runtime-login-browser";
 import { RuntimeLoginFailure } from "../input-preparation/runtime-login";
 import { untrusted } from "../validation/untrusted";
-import {
-  REPOSITORY_ROOT,
-  runtimeManifestDigestInput,
-  runtimePackagePath,
-} from "../execution/reviewed-scenarios";
+import { bounded, getImportedImplementationReview } from "./imported-review";
+export {
+  IMPORTED_IMPLEMENTATION_REVISION,
+  calculateImportedImplementationRevision,
+  getImportedImplementationReview,
+} from "./imported-review";
 
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
 const commit = z.string().regex(/^[a-f0-9]{40}$/);
 const revision = z.number().int().positive().max(Number.MAX_SAFE_INTEGER);
-const reference = referenceSchema;
 const scope = z
   .object({ tenantId: z.uuid(), projectId: z.uuid(), environmentId: z.uuid() })
   .strict();
@@ -145,10 +142,8 @@ export interface BorrowedImportedContext {
   claimCase(sourceTestId: string): void;
 }
 let running = false;
-/** Fixed server registry entry. Unknown repository code or request-supplied
- * functions/paths must never become this object. verifyImmutable rechecks exact
- * source, compiled closure and resolved dependencies against its sealed artifact.
- */
+/** Only a trusted registry supplies entries. verifyImmutable rechecks the sealed
+ * source, compiled closure and dependencies before execution. */
 export interface RegisteredImportedArtifact {
   readonly policy: "normal-ui-only";
   readonly observation: ImportedObservation;
@@ -224,68 +219,6 @@ function reject(
   };
 }
 
-// Candidate only until independent implementation review explicitly updates it.
-export const IMPORTED_IMPLEMENTATION_REVISION =
-  "b70ea2ab27cac96236f590518cfb4a4882bb6f6a21c6198c78f4bb31a14a2b65";
-export function calculateImportedImplementationRevision(): string {
-  const digest = createHash("sha256");
-  digest
-    .update("package.json#runtime")
-    .update("\0")
-    .update(runtimeManifestDigestInput())
-    .update("\0");
-  for (const file of [
-    "src/adapter/imported-v1.ts",
-    "dist/cucumber/src/adapter/imported-v1.js",
-    "src/execution/reviewed-scenarios.ts",
-    "dist/cucumber/src/execution/reviewed-scenarios.js",
-    "src/execution/runtime-login-browser.ts",
-    "dist/cucumber/src/execution/runtime-login-browser.js",
-    "src/input-preparation/runtime-login.ts",
-    "dist/cucumber/src/input-preparation/runtime-login.js",
-  ]) {
-    let contents = readFileSync(path.join(REPOSITORY_ROOT, file), "utf8");
-    if (file.includes("adapter/imported-v1"))
-      contents = contents.replace(
-        IMPORTED_IMPLEMENTATION_REVISION,
-        "<reviewed-imported-implementation>",
-      );
-    digest.update(file).update("\0").update(contents).update("\0");
-  }
-  for (const dependency of [
-    "@playwright/test",
-    "playwright",
-    "playwright-core",
-    "zod",
-  ])
-    digest
-      .update(dependency)
-      .update(readFileSync(runtimePackagePath(dependency)));
-  return digest.digest("hex");
-}
-export function getImportedImplementationReview(): string {
-  if (
-    calculateImportedImplementationRevision() !==
-    IMPORTED_IMPLEMENTATION_REVISION
-  )
-    throw new Error("Imported implementation review unavailable");
-  return IMPORTED_IMPLEMENTATION_REVISION;
-}
-async function bounded<T>(work: Promise<T>, ms: number): Promise<T> {
-  let timer: NodeJS.Timeout | undefined;
-  try {
-    return await Promise.race([
-      work,
-      new Promise<never>((_, reject) => {
-        timer = setTimeout(() => {
-          reject(new Error("Admission unavailable"));
-        }, ms);
-      }),
-    ]);
-  } finally {
-    clearTimeout(timer);
-  }
-}
 export function validateImportedEvidence(
   request: unknown,
   result: unknown,

@@ -5,7 +5,7 @@ Feature: Exercise the bounded local pilot login checks
     Given the owned synthetic pilot login page is open
 
   @RRDWEB-8-local-S01
-  Scenario: Keep ReleaseReady and target account identities separate
+  Scenario: Keep BuildProveShip and target account identities separate
     Given the target login uses an exact approved synthetic recipe
     When I submit the synthetic target login once
     Then only the target recipe account reaches the local login form

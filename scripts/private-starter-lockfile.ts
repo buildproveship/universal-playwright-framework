@@ -24,9 +24,11 @@ export interface LockMetadata {
 
 const PACKAGE = "@buildproveship/playwright-framework";
 
-/** Repository tooling that the starter does not use and that lives in an authenticated registry. */
-const REPOSITORY_ONLY_DEV_DEPENDENCIES = new Set([
-  "@pamirascent/code-governance",
+/** Only the runner peer, compiler and Node types are needed outside this repository. */
+const STARTER_TOOLS = new Set([
+  "@cucumber/cucumber",
+  "typescript",
+  "@types/node",
 ]);
 
 /** Where Node would find `name` when required from the package installed at `from` ("" is the root). */
@@ -95,8 +97,8 @@ export function starterDependencyGraph(
   packages: Record<string, unknown>;
 } {
   const devDependencies = Object.fromEntries(
-    Object.entries(original.devDependencies ?? {}).filter(
-      ([dependency]) => !REPOSITORY_ONLY_DEV_DEPENDENCIES.has(dependency),
+    Object.entries(original.devDependencies ?? {}).filter(([dependency]) =>
+      STARTER_TOOLS.has(dependency),
     ),
   );
   return {
@@ -106,13 +108,6 @@ export function starterDependencyGraph(
       ...Object.keys(devDependencies),
     ]),
   };
-}
-
-function splitPnpmKey(key: string): [string, string] | undefined {
-  const bare = key.replace(/\(.*$/, "");
-  const at = bare.lastIndexOf("@");
-  if (at <= 0) return undefined;
-  return [bare.slice(0, at), bare.slice(at + 1)];
 }
 
 function cleanPnpmDeps(
@@ -138,6 +133,8 @@ export function readPnpmLockAsNpmLock(lockPath: string): LockMetadata {
       {
         resolution?: { integrity?: string; tarball?: string };
         engines?: unknown;
+        os?: string[];
+        cpu?: string[];
       }
     >;
     snapshots?: Record<
@@ -156,7 +153,13 @@ export function readPnpmLockAsNpmLock(lockPath: string): LockMetadata {
     throw new Error(`${lockPath} missing importers or packages`);
   const packages: Record<string, unknown> = { "": {} };
   const snapshotGraph = doc.snapshots ?? {};
-  const addEntry = (installPath: string, name: string, rawVersion: string) => {
+  const pending: [string, string, string, boolean][] = [];
+  const addEntry = (
+    installPath: string,
+    name: string,
+    rawVersion: string,
+    optional = false,
+  ) => {
     const version = rawVersion.replace(/\(.*$/, "");
     const pkgKey = `${name}@${version}`;
     const pkgInfo = doc.packages?.[pkgKey];
@@ -167,22 +170,30 @@ export function readPnpmLockAsNpmLock(lockPath: string): LockMetadata {
             (k) => k === pkgKey || k.startsWith(`${pkgKey}(`),
           );
     const snap = snapKey ? snapshotGraph[snapKey] : undefined;
+    if (!pkgInfo?.resolution?.integrity || !snap)
+      throw new Error(`Missing pinned starter package ${pkgKey}`);
     const shortName = name.includes("/") ? name.split("/")[1] : name;
     const resolved =
-      pkgInfo?.resolution?.tarball ??
+      pkgInfo.resolution.tarball ??
       `https://registry.npmjs.org/${name}/-/${shortName}-${version}.tgz`;
     const entry: Record<string, unknown> = {
       version,
       resolved,
     };
-    if (pkgInfo?.resolution?.integrity)
-      entry.integrity = pkgInfo.resolution.integrity;
-    const deps = cleanPnpmDeps(snap?.dependencies);
+    entry.integrity = pkgInfo.resolution.integrity;
+    const deps = cleanPnpmDeps(snap.dependencies);
     if (deps) entry.dependencies = deps;
-    const optDeps = cleanPnpmDeps(snap?.optionalDependencies);
+    const optDeps = cleanPnpmDeps(snap.optionalDependencies);
     if (optDeps) entry.optionalDependencies = optDeps;
-    if (pkgInfo?.engines) entry.engines = pkgInfo.engines;
+    if (pkgInfo.engines) entry.engines = pkgInfo.engines;
+    if (pkgInfo.os) entry.os = pkgInfo.os;
+    if (pkgInfo.cpu) entry.cpu = pkgInfo.cpu;
+    if (optional) entry.optional = true;
     packages[installPath] = entry;
+    for (const [child, spec] of Object.entries(snap.dependencies ?? {}))
+      pending.push([installPath, child, spec, optional]);
+    for (const [child, spec] of Object.entries(snap.optionalDependencies ?? {}))
+      pending.push([installPath, child, spec, true]);
   };
   const rootImporter = doc.importers["."];
   for (const section of [
@@ -191,21 +202,31 @@ export function readPnpmLockAsNpmLock(lockPath: string): LockMetadata {
     "optionalDependencies",
   ]) {
     for (const [name, meta] of Object.entries(rootImporter[section] ?? {})) {
+      if (section === "devDependencies" && !STARTER_TOOLS.has(name)) continue;
       if (typeof meta.version === "string")
         addEntry(`node_modules/${name}`, name, meta.version);
     }
   }
-  for (const key of Object.keys(doc.packages)) {
-    const parsed = splitPnpmKey(key);
-    if (!parsed) continue;
-    const [name, version] = parsed;
-    const directPath = `node_modules/${name}`;
-    const existing = packages[directPath] as { version?: string } | undefined;
-    if (!existing) {
-      addEntry(directPath, name, version);
-    } else if (existing.version !== version) {
-      addEntry(`node_modules/.pnpm/${key}/node_modules/${name}`, name, version);
+  // Hoist the first reachable version. A conflicting version belongs under
+  // its requesting package, where npm and Node can actually resolve it.
+  for (const [from, name, raw, optional] of pending) {
+    const existing = lockLocation(packages, from, name);
+    if (existing) {
+      const entry = packages[existing] as {
+        version: string;
+        optional?: boolean;
+      };
+      if (entry.version === raw.split("(")[0]) {
+        if (!optional) delete entry.optional;
+        continue;
+      }
     }
+    addEntry(
+      existing ? `${from}/node_modules/${name}` : `node_modules/${name}`,
+      name,
+      raw,
+      optional,
+    );
   }
   return { name: PACKAGE, version: "0.0.0", packages };
 }

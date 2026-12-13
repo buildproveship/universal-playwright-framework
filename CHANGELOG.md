@@ -14,7 +14,7 @@
 - BPSRUN-39: Pilot logical-run idempotency coordinator and auth-only classification (`./adapter/pilot-contract/v1`).
 - BPSRUN-40: Opt-in portal connector with atomic outage spooling (`./connector/v1`), off by default.
 - BPSRUN-41: Pluggable `TestDataProvider` v1 contract, conformance suite, and built-in deterministic factories (`./data-provider/v1`).
-- BPSRUN-42: Declarative public API surface contract (`public-api-surface.json`, `scripts/check-public-api.ts`) verified in CI without ReleaseReady access.
+- BPSRUN-42: Declarative public API surface contract (`public-api-surface.json`, `scripts/check-public-api.ts`) verified in CI without BuildProveShip access.
 - BPSRUN-44: Hosted check unavailability helper (`reportUnavailableCheck`) and `docs/quality-checks-runbook.md`.
 - BPSRUN-45: Permanent source test IDs across Gherkin (`@scenario-id=`) and Playwright (`rr-id` annotation) (`./identity/v1`).
 - BPSRUN-46: Local run records, content-hashed evidence capture, header/field redaction, and self-contained HTML reports (`./local-report/v1`).

@@ -25,7 +25,7 @@ if (reviewed !== REVIEWED_IMPLEMENTATION_REVISION)
 const imported = calculateImportedImplementationRevision();
 if (imported !== IMPORTED_IMPLEMENTATION_REVISION)
   problems.push(
-    `IMPORTED_IMPLEMENTATION_REVISION (src/adapter/imported-v1.ts) is ${IMPORTED_IMPLEMENTATION_REVISION}, files hash to ${imported}`,
+    `IMPORTED_IMPLEMENTATION_REVISION (src/adapter/imported-review.ts) is ${IMPORTED_IMPLEMENTATION_REVISION}, files hash to ${imported}`,
   );
 
 for (const fixture of ["v1-compatible.json", "v1-rejected.json"]) {

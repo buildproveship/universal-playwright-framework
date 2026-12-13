@@ -47,7 +47,7 @@ const pilotLoginFixture = `<!doctype html>
     <head><title>Owned synthetic pilot login</title></head>
     <body>
       <main>
-        <p>ReleaseReady identity: <output id="product-identity"></output></p>
+        <p>BuildProveShip identity: <output id="product-identity"></output></p>
         <div id="brandLogo">Sample Shop</div>
         <form id="overlay" data-submissions="0" data-response="accepted">
           <label>

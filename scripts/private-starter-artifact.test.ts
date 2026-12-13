@@ -32,19 +32,29 @@ test(
       const artifact = path.join(directory, "artifact");
       const receipt = buildStarter(artifact);
       const demo = path.join(directory, "demo");
-      createStarter(artifact, demo, "demo", receipt.manifestSha256);
+
       const npmCli = path.join(
         path.dirname(process.execPath),
         "../lib/node_modules/npm/bin/npm-cli.js",
       );
       assert.ok(existsSync(npmCli), "npm CLI expected next to node executable");
-      const setup = spawnSync(process.execPath, [npmCli, "run", "setup"], {
-        cwd: demo,
-        env: process.env,
-        encoding: "utf8",
-        timeout: 200_000,
-      });
+      const setup = spawnSync(
+        process.execPath,
+        [
+          path.join(__dirname, "private-starter.js"),
+          "demo",
+          artifact,
+          demo,
+          receipt.manifestSha256,
+        ],
+        {
+          env: process.env,
+          encoding: "utf8",
+          timeout: 200_000,
+        },
+      );
       assert.equal(setup.status, 0, setup.stdout + setup.stderr);
+      assert.match(setup.stdout, /Fixed synthetic demo passed/);
       const manifest: unknown = JSON.parse(
         readFileSync(
           path.join(

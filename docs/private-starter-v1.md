@@ -1,17 +1,28 @@
 # Private standalone starter v1
 
-Version: 1. Last updated: 17 November 2026. Scope: RRDWEB-34 comments [11373](https://noisegatemusicstudios.atlassian.net/browse/RRDWEB-34?focusedCommentId=11373) and [11506](https://noisegatemusicstudios.atlassian.net/browse/RRDWEB-34?focusedCommentId=11506). The owner approved this exact nonvisual starter/distribution slice; broader agentic designs remain proposals. This document records the implementation of that bounded scope, not completion of RRDWEB-24/34.
+## Quickstart for a new organisation
+
+Use Node 24 LTS, npm, pnpm, Git and tar. Work from the trusted private checkout at the exact revision on your receipt. The command below checks the artifact against the receipt, creates a private project, installs locked packages and Chromium, typechecks, and runs the fixed local example.
+
+```sh
+pnpm install --frozen-lockfile --ignore-scripts
+pnpm run prepare
+pnpm run starter demo "$ARTIFACT" "$PROJECT" "$MANIFEST_SHA256"
+```
+
+Set `ARTIFACT` to the private artifact directory, `PROJECT` to a new or empty directory outside the checkout and `MANIFEST_SHA256` to the trusted receipt digest. Use an existing parent. If verification fails, check the revision and receipt. If setup fails after creation, fix the reported cause, then run `npm run setup` and `npm run demo` inside the project. Never regenerate over existing work.
+
+Look for one passing example in `reports/demo-results.json` and the attached screenshot in `test-results/`. Read the generated README and AGENTS.md before editing. This scope follows the private distribution decision in [the starter brief](https://noisegatemusicstudios.atlassian.net/browse/BPSRUN-43).
 
 ## Build and distribute privately
 
 Use Node 24 LTS and the existing locked framework dependencies. Commit the intended changes first. No model or external customer target is involved.
 
 ```sh
-npm ci --ignore-scripts
-npm run starter -- build /absolute/existing-parent/empty-artifact-directory
+pnpm run starter build "$ARTIFACT"
 ```
 
-The builder refuses a dirty working tree. It archives the exact commit into temporary storage, compiles that snapshot using the installed dependencies, and packs the existing framework with `private: true`, no lifecycle scripts and no public publish configuration. It copies the existing committed dependency lock graph without the repository-only `@pamirascent/code-governance` lint settings (served from GitHub Packages, which needs a token) and the entries only they need, adds the local framework tarball with SHA-512 integrity, and emits a file-inventory SHA-256 manifest. It never runs `npm publish`, creates a repository, changes permissions or starts a hosted service.
+The builder refuses a dirty working tree. It archives the exact commit into temporary storage, compiles that snapshot using the installed dependencies, and packs the existing framework with `private: true`, no lifecycle scripts and no public publish configuration. It copies the existing committed dependency lock graph for runtime dependencies, Cucumber, TypeScript and Node types, adds the local framework tarball with SHA-512 integrity, and emits a file-inventory SHA-256 manifest. It never runs `npm publish`, creates a repository, changes permissions or starts a hosted service.
 
 Keep the entire output directory private under existing authorised GitHub access (for example a reviewed source-revision-specific private release artifact). Publishing/uploading is **not** performed by the builder. Preserve its printed full source revision and `manifestSha256` in the trusted delivery receipt. Do not fetch `latest` or obtain the expected hash from an untrusted artifact itself. Hashes detect byte changes but are not signatures or a substitute for trusted distribution.
 
@@ -20,7 +31,7 @@ Keep the entire output directory private under existing authorised GitHub access
 Use the same source-pinned CLI that built the artifact; do not run an arbitrary downloaded CLI.
 
 ```sh
-npm run starter -- create /absolute/artifact /absolute/existing-parent/new-project demo <manifestSha256>
+pnpm run starter create "$ARTIFACT" "$PROJECT" demo "$MANIFEST_SHA256"
 # OR: customer instead of demo, for placeholders only
 ```
 

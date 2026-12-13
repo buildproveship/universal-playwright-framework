@@ -11,4 +11,10 @@ This is an unregistered synthetic starter, not AI generation or customer executi
 
 The example reuses the pinned framework BasePage, a Playwright fixture and readable Given/When/Then steps. `demo.feature` is the nonexecuted readable counterpart, not a duplicate case. Tests remain Not Reviewed. Standalone demo success does not approve customer tests, migrate identities, enable portal execution, or complete RRDWEB-24/34.
 
-All existing dependency versions/integrities are inherited from the framework's committed lockfile; `npm ci` uses them, never an unpinned latest starter. Dependencies are deliberately not reduced in v1, to retain this existing locked graph. Generated source may be edited only under normal review; evidence from an earlier revision is not acceptance of later edits. Re-run the applicable checks after changes.
+## Author and upgrade
+
+Read AGENTS.md before each change. In demo mode, start with the scenario in `demo.feature`, then follow `tests/demo.spec.ts`, `fixtures/demo.ts` and `pages/demo-page.ts`. Run `npm run typecheck` and `npm run demo` after edits. Check the new report and attachment against the expected outcome. A healed test requires a new review.
+
+Keep `customer-inputs.example.json` as placeholders. In an authorised test-assets project, use a canonical data reference instead of copying the value. Follow RRDWEB-29 for ID adoption or allocation. Preserve existing IDs and keep external references separate.
+
+To upgrade, obtain a trusted new revision and digest. Generate into a different empty directory, compare both provenance files and review the changes before porting your tests. Keep the corresponding vendor archive and lock together. Repeat setup and verification and retain the previous revision for rollback.

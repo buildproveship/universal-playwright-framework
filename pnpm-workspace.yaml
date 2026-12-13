@@ -6,6 +6,7 @@ publicHoistPattern:
   - "playwright"
 
 overrides:
+  "@cucumber/gherkin": "$@cucumber/gherkin"
   "minimatch@>=9": "11.0.5"
 
 minimumReleaseAgeExclude:

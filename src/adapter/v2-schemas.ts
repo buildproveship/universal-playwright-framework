@@ -31,7 +31,7 @@ const labelsSchema = z
   .partial()
   .strict()
   .describe(
-    "Optional product copy the owned-local sign-in steps look for; omitted labels keep the 2.0.0 defaults.",
+    "Optional product copy the owned-local sign-in steps look for; omitted labels use BuildProveShip defaults.",
   );
 export const v2TargetSchema = z
   .object({

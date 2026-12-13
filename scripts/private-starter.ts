@@ -25,7 +25,7 @@ import {
 
 export { readPnpmLockAsNpmLock, starterDependencyGraph, starterLockPackages };
 
-const FORMAT = "releaseready-private-starter/v1";
+const FORMAT = "buildproveship-private-starter/v1";
 const PACKAGE = "@buildproveship/playwright-framework";
 const sourceRoot = path.resolve(__dirname, "../../..");
 interface Manifest {
@@ -129,7 +129,7 @@ export function buildStarter(output: string): {
       cwd: sourceRoot,
       maxBuffer: 32 * 1024 * 1024,
     });
-    execFileSync("/usr/bin/tar", ["-xf", "-", "-C", snapshot], {
+    execFileSync("tar", ["-xf", "-", "-C", snapshot], {
       input: archive,
     });
     symlinkSync(
@@ -171,9 +171,7 @@ export function buildStarter(output: string): {
     );
     mkdirSync(path.join(destination, "common/vendor"));
     cpSync(tarball, path.join(destination, "common/vendor/framework.tgz"));
-    // Adopt exact existing locked dependency graph, including dev tools. No resolver or "latest" fetch.
-    // The repository's own lint settings are left out: the starter has no lint script, and the package
-    // comes from GitHub Packages, which a customer machine cannot read without a token.
+    // Keep pinned runtime dependencies and only the tools the standalone project uses.
     const lock = readPnpmLockAsNpmLock(path.join(snapshot, "pnpm-lock.yaml"));
     lock.lockfileVersion = 3;
     lock.requires = true;
@@ -182,7 +180,7 @@ export function buildStarter(output: string): {
       lock.packages,
     );
     lock.packages = packages;
-    const name = "releaseready-private-test-assets";
+    const name = "buildproveship-private-test-assets";
     const dependencies = {
       ...original.dependencies,
       [PACKAGE]: "file:vendor/framework.tgz",
@@ -195,12 +193,12 @@ export function buildStarter(output: string): {
       engines: { node: ">=24 <25" },
       scripts: {
         setup: "node scripts/setup.ts",
-        typecheck: "tsc --noEmit",
+        typecheck: "node node_modules/typescript/bin/tsc --noEmit",
         demo: "node scripts/demo.ts",
       },
       dependencies,
       devDependencies,
-      overrides: original.overrides,
+      overrides: { "@cucumber/gherkin": "$@cucumber/gherkin" },
     };
     lock.name = name;
     lock.version = "0.0.0";
@@ -337,9 +335,24 @@ if (require.main === module) {
       process.stdout.write(
         "Created private Not Reviewed project. Dependencies and browser are NOT installed. Run npm run setup in the project. No IDs allocated or cases registered.\n",
       );
+    } else if (command === "demo" && args.length === 3) {
+      const [artifact, project, digest] = args;
+      createStarter(artifact, project, "demo", digest);
+      for (const stage of ["setup", "demo"]) {
+        try {
+          execFileSync(process.execPath, [npmCliPath(), "run", stage], {
+            cwd: path.resolve(project),
+            stdio: "inherit",
+          });
+        } catch {
+          throw new Error(
+            `Starter ${stage} failed. Files preserved. Fix the error and retry npm run ${stage} inside the project.`,
+          );
+        }
+      }
     } else
       throw new Error(
-        "Usage: npm run starter -- build <empty-output> | create <artifact> <empty-project> <demo|customer> <manifest-sha256>",
+        "Usage: pnpm run starter build <empty-output> | create <artifact> <empty-project> <demo|customer> <manifest-sha256> | demo <artifact> <empty-project> <manifest-sha256>",
       );
   } catch (error) {
     const message = error instanceof Error ? error.message : "Starter failed";

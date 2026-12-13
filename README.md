@@ -102,4 +102,6 @@ Exit codes: `0` all scenarios passed (`skipped == 0`), `1` test failure (or skip
 - [Local adapter contract](docs/local-adapter-contract.md) and [imported adapter contract](docs/imported-adapter-contract.md)
 - [Input preparation contract](docs/input-preparation-contract.md) and [runtime login entry](docs/runtime-login-entry.md)
 - [Authoring styles](docs/authoring-styles.md): Simple, Page Objects + Components and Business Flows against the framework API
-- [Private starter v1](docs/private-starter-v1.md): the approved version-pinned, private-artifact scaffold and fixed owned-loopback demonstration. It does not configure models or execute customer journeys.
+- Owned-local v2 uses BuildProveShip sign-in and registration wording by default. Set `target.labels` when the site uses different wording.
+- Cucumber 13.3 and its Gherkin utilities pin 42. The workspace and private starter override those pins to use the framework's Gherkin 43 dependency. Consumers must set the same root override until upstream aligns. Verify a single parser with `pnpm why @cucumber/gherkin` and rerun case-ID tests after upgrading.
+- [Private starter quickstart](docs/private-starter-v1.md): the approved version-pinned, private-artifact scaffold and fixed owned-loopback demonstration. It does not configure models or execute customer journeys.

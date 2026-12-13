@@ -14,11 +14,11 @@ export interface OwnedLocalLabels {
   readonly signInReturn: string;
 }
 
-/** The 2.0.0 wording, kept so callers that pass no labels behave as before. */
+/** Default owned fixture wording. Consumers with different copy supply target.labels. */
 export const DEFAULT_OWNED_LOCAL_LABELS: OwnedLocalLabels = {
-  registerButton: "New here? Create your ReleaseReady account",
+  registerButton: "New here? Create your BuildProveShip account",
   registerHeading: "Create your account",
-  signInHeading: "Sign in to ReleaseReady",
+  signInHeading: "Sign in to BuildProveShip",
   signInReturn: "Already have an account? Sign in",
 };
 
