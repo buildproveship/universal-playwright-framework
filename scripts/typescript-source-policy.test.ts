@@ -56,14 +56,18 @@ describe("TypeScript source policy", () => {
     );
   });
 
-  it("exempts only the exact hook file synced from code-governance", () => {
+  it("rejects a reintroduced local hook alongside other authored JavaScript", () => {
     assert.deepEqual(
       findAuthoredJavaScriptPaths([
         ".claude/hooks/no-bypass.js",
         ".claude/hooks/other.js",
         "src/.claude/hooks/no-bypass.js",
       ]),
-      [".claude/hooks/other.js", "src/.claude/hooks/no-bypass.js"],
+      [
+        ".claude/hooks/no-bypass.js",
+        ".claude/hooks/other.js",
+        "src/.claude/hooks/no-bypass.js",
+      ],
     );
   });
 

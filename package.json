@@ -156,7 +156,7 @@
   ],
   "packageManager": "pnpm@12.28.0",
   "engines": {
-    "node": "^22.13.0 || >=24.0.0"
+    "node": "^22.22.1 || >=24.0.0"
   },
   "prettier": "@pamirascent/code-governance/prettier",
   "publishConfig": {
