@@ -15,6 +15,7 @@
     "src/data-provider/v1.ts",
     "src/connector/v1.ts",
     "src/execution/cli.ts",
+    "src/runner/main.ts",
     "scripts/**/*.ts",
     "features/**/*.ts",
     "tests/**/*.ts",

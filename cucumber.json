@@ -1,7 +1,7 @@
 {
   "default": {
     "paths": ["features/**/*.feature"],
-    "tags": "not @web-run-inputs and not @retry-regression and not @web-readable-results and not @local-package-adapter",
+    "tags": "not @web-run-inputs and not @retry-regression and not @web-readable-results and not @local-package-adapter and not @runner-smoke",
     "require": [
       "dist/cucumber/features/support/hooks.js",
       "dist/cucumber/features/steps/synthetic.steps.js",
@@ -39,10 +39,20 @@
     "format": ["progress"]
   },
   "regression": {
+    "paths": ["features/synthetic.feature"],
+    "tags": "not @runner-smoke",
     "require": [
       "dist/cucumber/features/support/hooks.js",
       "dist/cucumber/features/steps/synthetic.steps.js",
       "dist/cucumber/features/steps/timeout-regression.steps.js"
+    ],
+    "format": ["progress"]
+  },
+  "smoke": {
+    "paths": ["features/runner-smoke.feature"],
+    "require": [
+      "dist/cucumber/features/support/runner-smoke-hooks.js",
+      "dist/cucumber/features/steps/runner-smoke.steps.js"
     ],
     "format": ["progress"]
   },
