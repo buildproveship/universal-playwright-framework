@@ -27,7 +27,7 @@ export const REVIEWED_SOURCE_REVISION = "rr207-synthetic-source-2";
 const REVIEWED_FEATURE_REVISION =
   "8abf6f3bbe87011a681f2a6468e27004b133967fa1ea98bcc60debbbe7c7e41f";
 export const REVIEWED_IMPLEMENTATION_REVISION =
-  "b82e17bd7cbc2b3cb4e77f2efdd963cc14571ffaf206b082b5886136a7630c36";
+  "ae2e4ff69859603d3c4f5d6c240e20a26da83bd39b00e875b2de50e4a62a2a34";
 
 const stepManifest: ReviewedStepManifest = {
   implementationRevision: REVIEWED_IMPLEMENTATION_REVISION,
@@ -284,35 +284,45 @@ export function calculateReviewedImplementationRevision(): string {
   return hash.digest("hex");
 }
 
+interface RuntimeManifest {
+  dependencies: Record<string, string>;
+  peerDependencies?: Record<string, string>;
+}
+
+export function matchesRuntimeVersion(
+  name: (typeof RUNTIME_DEPENDENCIES)[number],
+  installedVersion: unknown,
+  manifest: RuntimeManifest,
+): boolean {
+  if (name === "@cucumber/cucumber") {
+    const peerRange = manifest.peerDependencies?.[name];
+    return (
+      peerRange === "^13.0.0" &&
+      typeof installedVersion === "string" &&
+      /^13\.\d+\.\d+$/.test(installedVersion)
+    );
+  }
+  const pinnedVersion =
+    manifest.dependencies[
+      name === "playwright" || name === "playwright-core"
+        ? "@playwright/test"
+        : name
+    ];
+  return (
+    typeof pinnedVersion === "string" && installedVersion === pinnedVersion
+  );
+}
+
 function dependenciesMatchPackage(): boolean {
   try {
     const manifest = JSON.parse(
       readFileSync(path.join(REPOSITORY_ROOT, "package.json"), "utf8"),
-    ) as {
-      dependencies: Record<string, string>;
-      peerDependencies?: Record<string, string>;
-    };
+    ) as RuntimeManifest;
     return RUNTIME_DEPENDENCIES.every((name) => {
       const installed = JSON.parse(
         readFileSync(runtimePackagePath(name), "utf8"),
       ) as { version?: string };
-      if (name === "@cucumber/cucumber") {
-        const peerRange = manifest.peerDependencies?.[name];
-        return (
-          peerRange === "^13.0.0" &&
-          typeof installed.version === "string" &&
-          /^13\.\d+\.\d+$/.test(installed.version)
-        );
-      }
-      const pinnedVersion =
-        manifest.dependencies[
-          name === "playwright" || name === "playwright-core"
-            ? "@playwright/test"
-            : name
-        ];
-      return (
-        typeof pinnedVersion === "string" && installed.version === pinnedVersion
-      );
+      return matchesRuntimeVersion(name, installed.version, manifest);
     });
   } catch {
     return false;
