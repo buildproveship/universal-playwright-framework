@@ -130,7 +130,7 @@
   },
   "dependencies": {
     "@cucumber/cucumber-expressions": "20.1.0",
-    "@cucumber/gherkin": "^43",
+    "@cucumber/gherkin": "43.1.0",
     "@playwright/test": "1.65.1",
     "canonicalize": "5.1.0",
     "p-queue": "6.6.2",

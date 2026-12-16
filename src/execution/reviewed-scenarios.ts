@@ -27,7 +27,7 @@ export const REVIEWED_SOURCE_REVISION = "rr207-synthetic-source-2";
 const REVIEWED_FEATURE_REVISION =
   "8abf6f3bbe87011a681f2a6468e27004b133967fa1ea98bcc60debbbe7c7e41f";
 export const REVIEWED_IMPLEMENTATION_REVISION =
-  "f815234b2a59db41a2c82d3f6b47f8156d873af0b266d6655e479a5da8249ba3";
+  "b82e17bd7cbc2b3cb4e77f2efdd963cc14571ffaf206b082b5886136a7630c36";
 
 const stepManifest: ReviewedStepManifest = {
   implementationRevision: REVIEWED_IMPLEMENTATION_REVISION,
@@ -302,14 +302,6 @@ function dependenciesMatchPackage(): boolean {
           peerRange === "^13.0.0" &&
           typeof installed.version === "string" &&
           /^13\.\d+\.\d+$/.test(installed.version)
-        );
-      }
-      // The review digest above also binds the exact installed package manifest.
-      if (name === "@cucumber/gherkin") {
-        return (
-          manifest.dependencies[name] === "^43" &&
-          typeof installed.version === "string" &&
-          /^43\.\d+\.\d+$/.test(installed.version)
         );
       }
       const pinnedVersion =

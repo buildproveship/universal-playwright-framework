@@ -182,7 +182,7 @@ settings:
   excludeLinksFromLockfile: false
 
 overrides:
-  '@cucumber/gherkin': ^43
+  '@cucumber/gherkin': 43.1.0
   minimatch@>=9: 11.0.5
 
 importers:
@@ -193,7 +193,7 @@ importers:
         specifier: 20.1.0
         version: 20.1.0
       '@cucumber/gherkin':
-        specifier: ^43
+        specifier: 43.1.0
         version: 43.1.0
       '@playwright/test':
         specifier: 1.65.1
@@ -345,7 +345,7 @@ packages:
     resolution: {integrity: sha512-8W1lmof0hbQ1HgOEpPCkz1KCFaM6MfA7n7rr6vX/7ffgUQ0saOAwapKSVj7P68Aht0K9XqHaw8BDLtqaK/jRIg==}
     hasBin: true
     peerDependencies:
-      '@cucumber/gherkin': ^43
+      '@cucumber/gherkin': 43.1.0
       '@cucumber/message-streams': '>=4.0.0'
       '@cucumber/messages': '>=17.1.1'
 
