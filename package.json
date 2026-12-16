@@ -123,14 +123,14 @@
     "jiti": "^2.7.0",
     "prettier": "3.10.1",
     "rimraf": "^6.1.4",
-    "typescript": "5.8.3",
+    "typescript": "5.9.3",
     "vite": "8.4.2",
     "vitest": "5.1.2",
     "yaml": "2.9.1"
   },
   "dependencies": {
     "@cucumber/cucumber-expressions": "20.1.0",
-    "@cucumber/gherkin": "^43",
+    "@cucumber/gherkin": "43.1.0",
     "@playwright/test": "1.65.1",
     "canonicalize": "5.1.0",
     "p-queue": "6.6.2",
