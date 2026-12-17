@@ -20,6 +20,8 @@ describe("RRDPLAT-96 Playwright runner image and workflow contracts", () => {
       pkg.dependencies?.["@playwright/test"] ??
       pkg.devDependencies?.["@playwright/test"];
     expect(playwrightVersion).toBeTruthy();
+    expect(pkg.dependencies?.typescript).toBeTruthy();
+    expect(pkg.devDependencies?.typescript).toBeUndefined();
     const dockerfile = read("Dockerfile");
     const froms = dockerfile.match(/^FROM .+$/gm) ?? [];
     expect(froms.length).toBeGreaterThanOrEqual(2);
@@ -76,6 +78,8 @@ describe("RRDPLAT-96 Playwright runner image and workflow contracts", () => {
 
     const smokeHooks = read("features/support/runner-smoke-hooks.ts");
     expect(smokeHooks).toContain("context.route");
+    expect(smokeHooks).toContain("settleApprovedRoute(route,");
+    expect(smokeHooks).not.toContain("route.continue(");
     expect(smokeHooks).toContain("requestOrigin !== approvedOrigin");
   });
 });

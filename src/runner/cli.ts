@@ -1,5 +1,8 @@
+import { orderedSecrets } from "../secret-values";
 // One-shot Playwright container entrypoint logic (RRDPLAT-96).
 // Never logs secrets, tokens, or URL paths/queries; writes JUnit, Cucumber JSON, traces/videos, and summary.json.
+import { MAX_RUN_TIMEOUT_MS } from "../execution/limits";
+import { terminateOwnedProcess } from "../execution/process-control";
 import { spawn } from "node:child_process";
 import {
   existsSync,
@@ -24,6 +27,7 @@ import {
 } from "./target";
 
 interface SuiteExecutionResult {
+  readonly stopDiagnostic?: string;
   readonly spawnError?: string;
   readonly processExitCode: number | null;
   readonly totals: Totals;
@@ -34,6 +38,7 @@ export interface RunnerDependencies {
     config: ResolvedRunnerConfig,
     runDir: string,
     env: RunnerEnv,
+    signal?: AbortSignal,
   ) => Promise<SuiteExecutionResult>;
   readonly stdout: (line: string) => void;
   readonly stderr: (line: string) => void;
@@ -42,17 +47,11 @@ export interface RunnerDependencies {
 const SENSITIVE_ENV_KEY = /token|secret|password|key|auth|cookie/i;
 
 export function collectSensitiveValues(env: RunnerEnv): readonly string[] {
-  const values: string[] = [];
-  for (const [key, value] of Object.entries(env)) {
-    if (
-      value !== undefined &&
-      value.length > 0 &&
-      SENSITIVE_ENV_KEY.test(key)
-    ) {
-      values.push(value);
-    }
-  }
-  return values.sort((left, right) => right.length - left.length);
+  return orderedSecrets(
+    Object.entries(env)
+      .filter(([key]) => SENSITIVE_ENV_KEY.test(key))
+      .map(([, value]) => value),
+  );
 }
 
 export function sanitizeChildOutput(
@@ -65,7 +64,7 @@ export function sanitizeChildOutput(
       "$1/[REDACTED]",
     )
     .replace(/(^|[\s"'<])(\?[^\s"'<>#]+)/g, "$1?[REDACTED]");
-  for (const secret of secrets) {
+  for (const secret of orderedSecrets(secrets)) {
     clean = clean.split(secret).join("[REDACTED]");
   }
   return clean;
@@ -75,11 +74,7 @@ export function createSanitizingLineWriter(
   secrets: readonly string[],
   write: (text: string) => void,
 ): { push: (chunk: string) => void; flush: () => void } {
-  const maxSecretLen = secrets.reduce(
-    (max, secret) => Math.max(max, secret.length),
-    0,
-  );
-  const carrySize = Math.max(maxSecretLen - 1, 256);
+  let droppingLine = false;
   const maxBuffer = 64 * 1024;
   let buffer = "";
 
@@ -91,7 +86,12 @@ export function createSanitizingLineWriter(
 
   return {
     push(chunk: string) {
-      buffer += chunk;
+      if (droppingLine) {
+        const newline = chunk.indexOf("\n");
+        if (newline === -1) return;
+        droppingLine = false;
+        buffer = chunk.slice(newline + 1);
+      } else buffer += chunk;
       const lastNewline = buffer.lastIndexOf("\n");
       if (lastNewline !== -1) {
         const ready = buffer.slice(0, lastNewline + 1);
@@ -99,10 +99,10 @@ export function createSanitizingLineWriter(
         flushSegment(ready);
       }
       if (buffer.length > maxBuffer) {
-        const splitAt = Math.max(0, buffer.length - carrySize);
-        const ready = buffer.slice(0, splitAt);
-        buffer = buffer.slice(splitAt);
-        flushSegment(ready);
+        // A partial write could expose a suffix of a secret or URL across chunks.
+        write("[REDACTED oversized line]\n");
+        droppingLine = true;
+        buffer = "";
       }
     },
     flush() {
@@ -149,6 +149,7 @@ async function defaultExecuteSuite(
   config: ResolvedRunnerConfig,
   runDir: string,
   env: RunnerEnv,
+  signal?: AbortSignal,
 ): Promise<SuiteExecutionResult> {
   const repoRoot = defaultRepositoryRoot();
   const cucumberBin = resolveCucumberBin(repoRoot);
@@ -180,19 +181,43 @@ async function defaultExecuteSuite(
   if (config.tags !== undefined) {
     args.push("--tags", config.tags);
   }
+  return runCucumberProcess(
+    args,
+    repoRoot,
+    reportPath,
+    {
+      ...env,
+      RR_BASE_URL: config.target.toString(),
+      RR_OUT_DIR: runDir,
+      RR_RUN_ID: config.runId,
+    },
+    signal,
+  );
+}
+
+export async function runCucumberProcess(
+  args: string[],
+  repoRoot: string,
+  reportPath: string,
+  env: RunnerEnv,
+  signal?: AbortSignal,
+  timeoutMs = MAX_RUN_TIMEOUT_MS,
+): Promise<SuiteExecutionResult> {
+  const stopped = {
+    processExitCode: null,
+    totals: { total: 1, passed: 0, failed: 1, skipped: 0 },
+  };
   const secrets = collectSensitiveValues(env);
+  if (signal?.aborted)
+    return { ...stopped, stopDiagnostic: "Cucumber cancelled before spawn." };
 
   return await new Promise<SuiteExecutionResult>((resolveResult) => {
     const child = spawn(process.execPath, args, {
       cwd: repoRoot,
       shell: false,
       stdio: ["ignore", "pipe", "pipe"],
-      env: {
-        ...env,
-        RR_BASE_URL: config.target.toString(),
-        RR_OUT_DIR: runDir,
-        RR_RUN_ID: config.runId,
-      },
+      env,
+      detached: process.platform !== "win32",
     });
     const stdoutWriter = createSanitizingLineWriter(secrets, (text) => {
       process.stdout.write(text);
@@ -208,22 +233,50 @@ async function defaultExecuteSuite(
     child.stderr.on("data", (chunk: string) => {
       stderrWriter.push(chunk);
     });
-    child.once("error", (err) => {
+    let settled = false;
+    const finish = (result: SuiteExecutionResult) => {
       stdoutWriter.flush();
       stderrWriter.flush();
-      resolveResult({
-        spawnError: sanitizeChildOutput(err.message, secrets),
-        processExitCode: null,
-        totals: { total: 0, passed: 0, failed: 0, skipped: 0 },
+      resolveResult(result);
+    };
+    const claim = () => {
+      if (settled) return false;
+      settled = true;
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", stop);
+      return true;
+    };
+    const stop = () => {
+      if (!claim()) return;
+      const cause = signal?.aborted ? "cancelled" : "timed out";
+      const complete = (confirmed: boolean) => {
+        child.stdout.destroy();
+        child.stderr.destroy();
+        child.unref();
+        finish({
+          ...stopped,
+          stopDiagnostic: `Cucumber ${cause}. ${confirmed ? "Process stopped." : "Process cleanup unconfirmed."}`,
+        });
+      };
+      void terminateOwnedProcess(child).then(complete, () => {
+        complete(false);
       });
+    };
+    const timer = setTimeout(stop, timeoutMs);
+    signal?.addEventListener("abort", stop, { once: true });
+    child.once("error", (err) => {
+      if (claim())
+        finish({
+          ...stopped,
+          spawnError: sanitizeChildOutput(err.message, secrets),
+        });
     });
     child.once("close", (code) => {
-      stdoutWriter.flush();
-      stderrWriter.flush();
-      resolveResult({
-        processExitCode: code,
-        totals: readTotalsFallback(reportPath, code),
-      });
+      if (claim())
+        finish({
+          processExitCode: code,
+          totals: readTotalsFallback(reportPath, code),
+        });
     });
   });
 }
@@ -277,6 +330,7 @@ export async function runRunner(
       process.stderr.write(`${line}\n`);
     },
   },
+  signal?: AbortSignal,
 ): Promise<0 | 1 | 2> {
   let config: ResolvedRunnerConfig;
   try {
@@ -307,7 +361,13 @@ export async function runRunner(
   );
 
   const started = Date.now();
-  const execution = await dependencies.executeSuite(config, runDir, env);
+  const execution = await dependencies.executeSuite(
+    config,
+    runDir,
+    env,
+    signal,
+  );
+  if (execution.stopDiagnostic) dependencies.stderr(execution.stopDiagnostic);
   if (execution.spawnError !== undefined) {
     dependencies.stderr(`Config error: ${execution.spawnError}`);
     return exitCodeFor("config-error");

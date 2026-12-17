@@ -95,6 +95,12 @@ docker run --rm --init \
 
 Exit codes: `0` all scenarios passed (`skipped == 0`), `1` test failure (or skipped/zero scenarios), `2` config/setup error (including unapproved target URL).
 
+The container stops Cucumber after 120 seconds or on SIGINT or SIGTERM. It terminates the owned POSIX process group and reports unconfirmed cleanup on stderr. The smoke profile blocks all redirects, including same-origin redirects. Use the final approved URL.
+
+Free-text masking matches secrets of six or more characters, longest first. Sensitive report fields are masked regardless of length. The runner discards unfinished log lines over 64 KiB to avoid exposing partial secrets.
+
+Each `PilotRunCoordinator` holds up to 1,024 logical IDs. Completed values expire after one hour and are removed on the next request. Active and cancelled IDs stay reserved, so a full coordinator refuses new IDs. Use a separate coordinator per independent batch.
+
 ## Guides
 
 - [Synthetic Cucumber scenario](docs/synthetic-cucumber.md)

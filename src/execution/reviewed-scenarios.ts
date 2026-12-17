@@ -27,7 +27,7 @@ export const REVIEWED_SOURCE_REVISION = "rr207-synthetic-source-2";
 const REVIEWED_FEATURE_REVISION =
   "8abf6f3bbe87011a681f2a6468e27004b133967fa1ea98bcc60debbbe7c7e41f";
 export const REVIEWED_IMPLEMENTATION_REVISION =
-  "ae2e4ff69859603d3c4f5d6c240e20a26da83bd39b00e875b2de50e4a62a2a34";
+  "42684f06a177c8509ea7bb694c575fe85ba2867eda9dc1062db485528fa9ab95";
 
 const stepManifest: ReviewedStepManifest = {
   implementationRevision: REVIEWED_IMPLEMENTATION_REVISION,

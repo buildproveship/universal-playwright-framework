@@ -21,8 +21,9 @@ export type PilotRunDecision<T> = PilotRunOutcome<T> | PilotRunRejection;
 interface LogicalRunRecord<T> {
   readonly requestDigest: string;
   state: "running" | "completed" | "cancelled";
-  cancelled: boolean;
+
   inFlight?: Promise<PilotRunDecision<T>>;
+  expiresAt?: number;
   completedValue?: T;
 }
 
@@ -51,6 +52,16 @@ export class PilotRunCoordinator<T> {
       };
     }
 
+    // Expire settled success values after an hour. Never recycle a cancellation or an active ID.
+    const now = performance.now();
+    for (const [id, entry] of this.runs) {
+      if (
+        entry.state === "completed" &&
+        entry.expiresAt !== undefined &&
+        entry.expiresAt <= now
+      )
+        this.runs.delete(id);
+    }
     const existing = this.runs.get(input.runId);
     if (existing) {
       if (existing.state === "cancelled") {
@@ -87,11 +98,20 @@ export class PilotRunCoordinator<T> {
       }
     }
 
+    // Bound the coordinator lifetime without evicting active runs or replay protection.
+    if (this.runs.size >= 1024) {
+      return {
+        outcome: "rejected",
+        runId: input.runId,
+        code: "INVALID_REQUEST",
+        reason:
+          "Logical run capacity reached. Start a new coordinator for a new batch.",
+      };
+    }
     if (input.signal?.aborted) {
       this.runs.set(input.runId, {
         requestDigest,
         state: "cancelled",
-        cancelled: true,
       });
       return {
         outcome: "rejected",
@@ -104,15 +124,21 @@ export class PilotRunCoordinator<T> {
     const record: LogicalRunRecord<T> = {
       requestDigest,
       state: "running",
-      cancelled: false,
     };
     const isCancelled = (): boolean =>
-      record.cancelled || Boolean(input.signal?.aborted);
+      record.state === "cancelled" || Boolean(input.signal?.aborted);
+    // Register the flight before calling user code, including synchronous throws and reentry.
+    let start!: () => void;
+    const invoke = async (): Promise<T> => input.execute();
+    const work = new Promise<T>((resolve) => {
+      start = () => {
+        resolve(invoke());
+      };
+    });
     const promise = (async (): Promise<PilotRunDecision<T>> => {
       try {
-        const value = await input.execute();
+        const value = await work;
         if (isCancelled()) {
-          record.cancelled = true;
           record.state = "cancelled";
           return {
             outcome: "rejected",
@@ -122,6 +148,7 @@ export class PilotRunCoordinator<T> {
           };
         }
         record.state = "completed";
+        record.expiresAt = performance.now() + 3_600_000;
         record.completedValue = value;
         return {
           outcome: "completed",
@@ -132,16 +159,23 @@ export class PilotRunCoordinator<T> {
         };
       } catch (error) {
         if (isCancelled()) {
-          record.cancelled = true;
           record.state = "cancelled";
-          return {
-            outcome: "rejected",
-            runId: input.runId,
-            code: "CANCELLED_NO_REPLAY",
-            reason: "Run was cancelled during execution",
-          };
+          if (
+            input.signal?.aborted &&
+            error === input.signal.reason &&
+            error instanceof DOMException &&
+            error.name === "AbortError"
+          ) {
+            return {
+              outcome: "rejected",
+              runId: input.runId,
+              code: "CANCELLED_NO_REPLAY",
+              reason: "Run was cancelled during execution",
+            };
+          }
+        } else {
+          this.runs.delete(input.runId);
         }
-        this.runs.delete(input.runId);
         throw error;
       } finally {
         record.inFlight = undefined;
@@ -150,13 +184,13 @@ export class PilotRunCoordinator<T> {
 
     record.inFlight = promise;
     this.runs.set(input.runId, record);
+    start();
     return promise;
   }
 
   cancel(runId: string): void {
     const existing = this.runs.get(runId);
-    if (existing) {
-      existing.cancelled = true;
+    if (existing?.state === "running") {
       existing.state = "cancelled";
     }
   }

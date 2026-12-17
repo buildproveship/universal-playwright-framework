@@ -4,6 +4,7 @@
  * Evidence: synthetic
  * Scope: Installed adapter authority, lifecycle and imported fixed-artifact contracts; no founder case approval.
  */
+import { randomUUID } from "node:crypto";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { Server } from "node:http";
@@ -64,8 +65,9 @@ test("invalid, stale, unsupported and unauthorized requests acquire nothing", as
       { ...request, limits: { ...request.limits, scenarioTimeoutMs: 49 } },
       { ...request, limits: { ...request.limits, maxConcurrentScenarios: 3 } },
       { ...request, testCleanupFailure: "context" },
+      { ...request, testSeam: { cleanupFailure: "context" } },
       { ...request, onBrowserProcessStarted: () => undefined },
-      { ...request, password: "not-an-accepted-field" },
+      { ...request, password: randomUUID() },
       { ...request, path: "../../arbitrary" },
       null,
     ];
@@ -152,20 +154,30 @@ test("real engine retries, failed/unknown cleanup and unfinished outcomes surviv
   for (const [scenario, options, status, cleanup] of [
     [
       "retry-assertion-flow",
-      { retryCount: 1, testAssertionMismatchAttempts: [1] },
+      { retryCount: 1, testSeam: { assertionMismatchAttempts: [1] } },
       "passed_after_retry",
       "confirmed",
     ],
-    ["browser-flow", { testCleanupFailure: "context" }, "failed", "failed"],
     [
       "browser-flow",
-      { testCleanupFailure: "browser-state-unknown" },
+      { testSeam: { cleanupFailure: "context" } },
+      "failed",
+      "failed",
+    ],
+    [
+      "browser-flow",
+      { testSeam: { cleanupFailure: "browser-state-unknown" } },
       "failed",
       "unknown",
     ],
     ["pending-flow", {}, "failed", "confirmed"],
     ["timeout-flow", { scenarioTimeoutMs: 1500 }, "timed_out", "confirmed"],
-  ] as const) {
+  ] as const satisfies readonly (readonly [
+    string,
+    engine.ExecutionOptions,
+    string,
+    string,
+  ])[]) {
     const fixture = examples([scenario]);
     const seam = mock.method(
       engine,

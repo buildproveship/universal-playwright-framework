@@ -1,7 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { performance } from "node:perf_hooks";
 import pRetry from "p-retry";
-import { executeReviewedScenarioAttempt } from "./attempt-runner";
+import {
+  executeReviewedScenarioAttempt,
+  INTERNAL_DEADLINE,
+} from "./attempt-runner";
 import type { ExecutionStatus } from "./limits";
 import { summary, validateOptions } from "./options";
 import type {
@@ -59,7 +62,7 @@ export async function executeReviewedScenarios(
     onAbort();
   }
   const deadlineTimer = setTimeout(() => {
-    runController.abort("run-timeout");
+    runController.abort(INTERNAL_DEADLINE);
   }, runTimeoutMs);
   const attempts: ExecutionAttemptSummary[] = [];
   let finalStatusOverride: ExecutionStatus | undefined;
@@ -69,7 +72,7 @@ export async function executeReviewedScenarios(
       async (attemptNumber) => {
         if (attemptNumber > 1 && runController.signal.aborted) {
           finalStatusOverride =
-            runController.signal.reason === "run-timeout"
+            runController.signal.reason === INTERNAL_DEADLINE
               ? "timed_out"
               : "cancelled";
           return;
@@ -106,7 +109,7 @@ export async function executeReviewedScenarios(
         }
         if (options.signal?.aborted || runController.signal.aborted) {
           finalStatusOverride =
-            runController.signal.reason === "run-timeout"
+            runController.signal.reason === INTERNAL_DEADLINE
               ? "timed_out"
               : "cancelled";
           return;

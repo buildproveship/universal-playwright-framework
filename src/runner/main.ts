@@ -2,7 +2,13 @@
 import { runRunner } from "./cli";
 import { readRunnerEnv } from "./env";
 
-void runRunner(readRunnerEnv())
+const controller = new AbortController();
+const cancel = () => {
+  controller.abort();
+};
+process.on("SIGTERM", cancel);
+process.on("SIGINT", cancel);
+void runRunner(readRunnerEnv(), undefined, controller.signal)
   .then((code) => {
     process.exitCode = code;
   })
@@ -10,4 +16,8 @@ void runRunner(readRunnerEnv())
     const message = error instanceof Error ? error.message : "Runner failed";
     process.stderr.write(`Config error: ${message}\n`);
     process.exitCode = 2;
+  })
+  .finally(() => {
+    process.off("SIGTERM", cancel);
+    process.off("SIGINT", cancel);
   });

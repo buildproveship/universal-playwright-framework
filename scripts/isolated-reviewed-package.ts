@@ -36,11 +36,28 @@ export async function withIsolatedReviewedPackage<T>(
     const dependencies = existsSync(path.join(sourceRoot, "node_modules"))
       ? path.join(sourceRoot, "node_modules")
       : path.dirname(path.dirname(runtimePackagePath("playwright")));
+    const pnpmLayout = existsSync(path.join(dependencies, ".pnpm"));
     cpSync(dependencies, path.join(isolated, "node_modules"), {
       recursive: true,
-      dereference: !existsSync(path.join(dependencies, ".pnpm")),
+      dereference: !pnpmLayout,
+      // Resolving relative pnpm links while copying would point back to the source.
+      verbatimSymlinks: pnpmLayout,
     });
     assert.notEqual(realpathSync(isolated), realpathSync(sourceRoot));
+    // Check the mutable dependency before a test can write through a shared link.
+    const dependency = "node_modules/playwright/package.json";
+    const copied = realpathSync(path.join(isolated, dependency));
+    const relative = path.relative(realpathSync(isolated), copied);
+    assert.ok(
+      !path.isAbsolute(relative) && !relative.split(path.sep).includes(".."),
+      "Playwright must resolve inside the isolated package",
+    );
+    const sourceStat = statSync(runtimePackagePath("playwright"));
+    const copyStat = statSync(copied);
+    assert.ok(
+      sourceStat.dev !== copyStat.dev || sourceStat.ino !== copyStat.ino,
+      "Playwright metadata must be a private copy",
+    );
     return await use(isolated);
   } finally {
     // Remove only this invocation's owned files and module-cache entries.
