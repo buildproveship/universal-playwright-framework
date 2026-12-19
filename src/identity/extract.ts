@@ -5,6 +5,7 @@ import {
   Parser,
 } from "@cucumber/gherkin";
 import ts from "typescript";
+import { sha256Hex } from "../validation/canonical-digest";
 import { STABLE_ID_PATTERN } from "../validation/feature-types";
 
 export interface ExtractedTestIdentity {
@@ -40,7 +41,7 @@ export function deriveUnstableTestId(
 }
 
 function sha256(value: string): string {
-  return createHash("sha256").update(value).digest("hex");
+  return sha256Hex(value);
 }
 
 function normalizeWhitespace(value: string): string {
@@ -223,24 +224,167 @@ function readLeadingCommentId(source: string, pos: number): string | undefined {
   return undefined;
 }
 
+function isSuiteOwner(expr: ts.Expression): boolean {
+  if (ts.isIdentifier(expr)) {
+    return expr.text === "test" || expr.text === "it";
+  }
+  return false;
+}
+
+const SUITE_MODIFIERS = new Set([
+  "parallel",
+  "serial",
+  "only",
+  "skip",
+  "fixme",
+]);
+const TEST_MODIFIERS = new Set(["only", "skip", "fixme", "fail"]);
+
 function isTestCall(expr: ts.Expression): "suite" | "test" | undefined {
-  if (ts.isIdentifier(expr) && (expr.text === "test" || expr.text === "it")) {
+  if (isSuiteOwner(expr)) {
     return "test";
   }
-  if (ts.isPropertyAccessExpression(expr) && ts.isIdentifier(expr.expression)) {
-    const owner = expr.expression.text;
-    const member = expr.name.text;
-    if ((owner === "test" || owner === "it") && member === "describe") {
-      return "suite";
-    }
-    if (
-      (owner === "test" || owner === "it") &&
-      ["only", "skip", "fixme", "fail"].includes(member)
-    ) {
-      return "test";
-    }
+  if (!ts.isPropertyAccessExpression(expr)) {
+    return undefined;
+  }
+  const chain: string[] = [];
+  let current: ts.Expression = expr;
+  while (ts.isPropertyAccessExpression(current)) {
+    chain.unshift(current.name.text);
+    current = current.expression;
+  }
+  if (!isSuiteOwner(current)) {
+    return undefined;
+  }
+  if (
+    chain[0] === "describe" &&
+    chain.slice(1).every((part) => SUITE_MODIFIERS.has(part))
+  ) {
+    return "suite";
+  }
+  if (chain.length === 1 && TEST_MODIFIERS.has(chain[0])) {
+    return "test";
   }
   return undefined;
+}
+
+function stripTypeScriptComments(source: string): string {
+  const scanner = ts.createScanner(
+    ts.ScriptTarget.Latest,
+    false,
+    ts.LanguageVariant.Standard,
+    source,
+  );
+  const parts: string[] = [];
+  const templateBraceDepths: number[] = [];
+  let cursor = 0;
+  let lastSignificant: ts.SyntaxKind | undefined;
+  const regexAllowedAfter = (prev: ts.SyntaxKind | undefined): boolean => {
+    if (prev === undefined) return true;
+    switch (prev) {
+      case ts.SyntaxKind.Identifier:
+      case ts.SyntaxKind.NumericLiteral:
+      case ts.SyntaxKind.BigIntLiteral:
+      case ts.SyntaxKind.StringLiteral:
+      case ts.SyntaxKind.NoSubstitutionTemplateLiteral:
+      case ts.SyntaxKind.TemplateTail:
+      case ts.SyntaxKind.RegularExpressionLiteral:
+      case ts.SyntaxKind.CloseParenToken:
+      case ts.SyntaxKind.CloseBracketToken:
+      case ts.SyntaxKind.CloseBraceToken:
+      case ts.SyntaxKind.PlusPlusToken:
+      case ts.SyntaxKind.MinusMinusToken:
+      case ts.SyntaxKind.TrueKeyword:
+      case ts.SyntaxKind.FalseKeyword:
+      case ts.SyntaxKind.NullKeyword:
+      case ts.SyntaxKind.ThisKeyword:
+      case ts.SyntaxKind.SuperKeyword:
+        return false;
+      default:
+        return true;
+    }
+  };
+  let token = scanner.scan();
+  while (token !== ts.SyntaxKind.EndOfFileToken) {
+    if (
+      (token === ts.SyntaxKind.SlashToken ||
+        token === ts.SyntaxKind.SlashEqualsToken) &&
+      regexAllowedAfter(lastSignificant)
+    ) {
+      token = scanner.reScanSlashToken();
+    } else if (
+      token === ts.SyntaxKind.CloseBraceToken &&
+      templateBraceDepths.length > 0 &&
+      templateBraceDepths[templateBraceDepths.length - 1] === 0
+    ) {
+      token = scanner.reScanTemplateToken(false);
+      if (
+        token === ts.SyntaxKind.TemplateTail ||
+        token === ts.SyntaxKind.TemplateMiddle
+      ) {
+        templateBraceDepths.pop();
+      }
+    }
+    const start = scanner.getTokenStart();
+    const end = scanner.getTokenEnd();
+    if (
+      token === ts.SyntaxKind.SingleLineCommentTrivia ||
+      token === ts.SyntaxKind.MultiLineCommentTrivia
+    ) {
+      parts.push(source.slice(cursor, start));
+      cursor = end;
+    } else {
+      if (token === ts.SyntaxKind.TemplateHead) {
+        templateBraceDepths.push(0);
+      } else if (
+        token === ts.SyntaxKind.OpenBraceToken &&
+        templateBraceDepths.length > 0
+      ) {
+        templateBraceDepths[templateBraceDepths.length - 1] += 1;
+      } else if (
+        token === ts.SyntaxKind.CloseBraceToken &&
+        templateBraceDepths.length > 0
+      ) {
+        templateBraceDepths[templateBraceDepths.length - 1] -= 1;
+      } else if (token === ts.SyntaxKind.TemplateMiddle) {
+        templateBraceDepths.push(0);
+      }
+      if (
+        token !== ts.SyntaxKind.WhitespaceTrivia &&
+        token !== ts.SyntaxKind.NewLineTrivia
+      ) {
+        lastSignificant = token;
+      }
+    }
+    token = scanner.scan();
+  }
+  parts.push(source.slice(cursor));
+  return parts.join("");
+}
+
+export function collectRelativeModuleSpecifiers(sf: ts.SourceFile): string[] {
+  const specs: string[] = [];
+  const visitSpec = (node: ts.Node): void => {
+    if (
+      (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
+      node.moduleSpecifier !== undefined &&
+      ts.isStringLiteral(node.moduleSpecifier) &&
+      node.moduleSpecifier.text.startsWith(".")
+    ) {
+      specs.push(node.moduleSpecifier.text);
+    } else if (
+      ts.isCallExpression(node) &&
+      node.expression.kind === ts.SyntaxKind.ImportKeyword &&
+      node.arguments.length >= 1 &&
+      ts.isStringLiteral(node.arguments[0]) &&
+      node.arguments[0].text.startsWith(".")
+    ) {
+      specs.push(node.arguments[0].text);
+    }
+    ts.forEachChild(node, visitSpec);
+  };
+  visitSpec(sf);
+  return specs;
 }
 
 export function extractPlaywrightTestIdentities(
@@ -253,16 +397,7 @@ export function extractPlaywrightTestIdentities(
     ts.ScriptTarget.Latest,
     true,
   );
-  const relativeImports: string[] = [];
-  for (const stmt of sf.statements) {
-    if (
-      ts.isImportDeclaration(stmt) &&
-      ts.isStringLiteral(stmt.moduleSpecifier) &&
-      stmt.moduleSpecifier.text.startsWith(".")
-    ) {
-      relativeImports.push(stmt.moduleSpecifier.text);
-    }
-  }
+  const relativeImports = collectRelativeModuleSpecifiers(sf);
 
   const results: ExtractedTestIdentity[] = [];
   const occurrenceCounts = new Map<string, number>();
@@ -317,7 +452,7 @@ export function extractPlaywrightTestIdentities(
             ? content.slice(callbackArg.getStart(sf), callbackArg.getEnd())
             : "";
         const normalizedSource = normalizeWhitespace(
-          bodyRaw.replace(/\/\/.*$/gm, "").replace(/\/\*[\s\S]*?\*\//g, ""),
+          stripTypeScriptComments(bodyRaw),
         );
         const startLoc = sf.getLineAndCharacterOfPosition(node.getStart(sf));
         const endLoc = sf.getLineAndCharacterOfPosition(node.getEnd());

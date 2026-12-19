@@ -158,6 +158,17 @@ describe("BPSRUN-46 local run record and evidence", () => {
         readonly redaction: { readonly redactedCount: number };
       };
       expect(parsedForged.redaction.redactedCount).toBe(3);
+
+      const oversized = saveEvidenceArtifact({
+        outputDir: dir,
+        testId: "test_checkout",
+        attemptNumber: 1,
+        kind: "log",
+        fileName: "big.log",
+        content: "x".repeat(64),
+        maxBytes: 16,
+      });
+      expect(oversized.captureStatus).toBe("unavailable");
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

@@ -16,4 +16,4 @@ jobs:
     with:
       package-manager: pnpm
       install-command: pnpm install --frozen-lockfile --ignore-scripts
-      check-command: pnpm run check
+      check-command: pnpm run check && pnpm run check:review-pins

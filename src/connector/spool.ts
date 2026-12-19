@@ -108,6 +108,70 @@ export function writeSpoolEntry(
   return finalPath;
 }
 
+const NON_RETRYABLE_STATUS_PATTERN =
+  /^Portal rejected submission with status (\d{3})$/;
+
+class PoisonSpoolEntryError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "PoisonSpoolEntryError";
+  }
+}
+
+class NonRetryablePortalStatusError extends Error {
+  constructor(readonly status: number) {
+    super(`Portal rejected submission with status ${String(status)}`);
+    this.name = "NonRetryablePortalStatusError";
+  }
+}
+
+function isAbortLikeError(error: unknown, signal?: AbortSignal): boolean {
+  if (signal?.aborted) return true;
+  return (
+    error instanceof Error &&
+    (error.name === "AbortError" || error.name === "TimeoutError")
+  );
+}
+
+function isPoisonSpoolError(error: unknown, signal?: AbortSignal): boolean {
+  if (signal?.aborted) return false;
+  if (error instanceof PoisonSpoolEntryError) return true;
+  if (error instanceof SyntaxError || error instanceof z.ZodError) return true;
+  if (error instanceof NonRetryablePortalStatusError) {
+    return error.status >= 400 && error.status < 500 && error.status !== 429;
+  }
+  if (error instanceof pRetry.AbortError) {
+    const match = NON_RETRYABLE_STATUS_PATTERN.exec(error.message);
+    if (match) {
+      const status = Number(match[1]);
+      return status >= 400 && status < 500 && status !== 429;
+    }
+  }
+  return false;
+}
+
+function quarantineSpoolEntry(spoolDir: string, name: string): void {
+  const quarantineDir = path.join(spoolDir, "quarantine");
+  mkdirSync(quarantineDir, { recursive: true, mode: 0o700 });
+  assertRealSpoolDirectory(quarantineDir);
+  if (process.platform !== "win32") {
+    chmodSync(quarantineDir, 0o700);
+  }
+  const sourcePath = path.join(spoolDir, name);
+  const destination = path.join(quarantineDir, name);
+  const targetPath = (() => {
+    try {
+      lstatSync(destination);
+      return true;
+    } catch {
+      return false;
+    }
+  })()
+    ? path.join(quarantineDir, `${Date.now()}-${randomUUID()}-${name}`)
+    : destination;
+  renameSync(sourcePath, targetPath);
+}
+
 export async function sendWithRetry(
   transport: PortalTransport,
   url: string,
@@ -115,19 +179,39 @@ export async function sendWithRetry(
   payload: unknown,
   options: { readonly retries?: number; readonly signal?: AbortSignal } = {},
 ): Promise<void> {
+  if (options.signal?.aborted) {
+    throw new pRetry.AbortError("Portal submission aborted before dispatch");
+  }
   const body = JSON.stringify(payload);
   await pRetry(
     async () => {
-      const response = await transport({
-        url,
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          authorization: `Bearer ${token}`,
-        },
-        body,
-        signal: options.signal,
-      });
+      if (options.signal?.aborted) {
+        throw new pRetry.AbortError("Portal submission aborted");
+      }
+      let response: { readonly ok: boolean; readonly status: number };
+      try {
+        response = await transport({
+          url,
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            authorization: `Bearer ${token}`,
+          },
+          body,
+          signal: options.signal,
+        });
+      } catch (error) {
+        if (isAbortLikeError(error, options.signal)) {
+          throw new pRetry.AbortError(
+            options.signal?.aborted
+              ? "Portal submission aborted"
+              : error instanceof Error
+                ? error.message
+                : "Portal submission aborted",
+          );
+        }
+        throw error;
+      }
       if (!response.ok) {
         if (
           response.status >= 400 &&
@@ -135,7 +219,7 @@ export async function sendWithRetry(
           response.status !== 429
         ) {
           throw new pRetry.AbortError(
-            `Portal rejected submission with status ${String(response.status)}`,
+            new NonRetryablePortalStatusError(response.status),
           );
         }
         throw new Error(
@@ -162,6 +246,7 @@ export async function flushSpoolEntries(options: {
 }): Promise<{
   readonly flushedCount: number;
   readonly remainingCount: number;
+  readonly quarantinedCount: number;
 }> {
   try {
     assertRealSpoolDirectory(options.spoolDir);
@@ -172,7 +257,7 @@ export async function flushSpoolEntries(options: {
       "code" in error &&
       error.code === "ENOENT"
     ) {
-      return { flushedCount: 0, remainingCount: 0 };
+      return { flushedCount: 0, remainingCount: 0, quarantinedCount: 0 };
     }
     throw error;
   }
@@ -181,14 +266,22 @@ export async function flushSpoolEntries(options: {
     .sort();
   let flushedCount = 0;
   let remainingCount = 0;
+  let quarantinedCount = 0;
   const baseUrl = options.endpoint.replace(/\/+$/, "");
 
-  for (const name of files) {
+  for (let index = 0; index < files.length; index += 1) {
+    if (options.signal?.aborted) {
+      remainingCount += files.length - index;
+      break;
+    }
+    const name = files[index];
     const filePath = path.join(options.spoolDir, name);
     try {
       const fileStat = lstatSync(filePath);
       if (fileStat.isSymbolicLink() || !fileStat.isFile()) {
-        throw new Error(`Spool entry '${name}' must be a regular file.`);
+        throw new PoisonSpoolEntryError(
+          `Spool entry '${name}' must be a regular file.`,
+        );
       }
       const raw = JSON.parse(readFileSync(filePath, "utf8")) as unknown;
       const entry = spooledSubmissionSchema.parse(raw);
@@ -201,9 +294,23 @@ export async function flushSpoolEntries(options: {
       );
       rmSync(filePath, { force: true });
       flushedCount += 1;
-    } catch {
+    } catch (error) {
+      if (options.signal?.aborted) {
+        remainingCount += files.length - index;
+        break;
+      }
+      if (isPoisonSpoolError(error, options.signal)) {
+        try {
+          quarantineSpoolEntry(options.spoolDir, name);
+          quarantinedCount += 1;
+          continue;
+        } catch {
+          remainingCount += 1;
+          continue;
+        }
+      }
       remainingCount += 1;
     }
   }
-  return { flushedCount, remainingCount };
+  return { flushedCount, remainingCount, quarantinedCount };
 }

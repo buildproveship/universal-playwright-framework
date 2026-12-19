@@ -74,22 +74,25 @@ export function writeLocalRunReport(
   record: LocalRunRecord,
   redactionPolicy?: RedactionPolicy,
 ): { readonly jsonPath: string; readonly htmlPath: string } {
-  const validated = localRunRecordSchema.parse(record);
   const { value: redactedResults, summary } = redactRecordData(
-    validated.results,
+    record.results,
     redactionPolicy,
   );
+  const existingRules = Array.isArray(record.redaction.rulesApplied)
+    ? record.redaction.rulesApplied
+    : [];
+  const existingCount =
+    typeof record.redaction.redactedCount === "number"
+      ? record.redaction.redactedCount
+      : 0;
   const sanitizedRecord = localRunRecordSchema.parse({
-    ...validated,
+    ...record,
     redaction: {
       applied: true,
       rulesApplied: [
-        ...new Set([
-          ...validated.redaction.rulesApplied,
-          ...summary.rulesApplied,
-        ]),
+        ...new Set([...existingRules, ...summary.rulesApplied]),
       ].sort(),
-      redactedCount: validated.redaction.redactedCount + summary.redactedCount,
+      redactedCount: existingCount + summary.redactedCount,
     },
     results: redactedResults,
   });

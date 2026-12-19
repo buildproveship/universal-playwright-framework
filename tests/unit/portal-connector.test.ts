@@ -106,7 +106,11 @@ describe("BPSRUN-40 optional portal connector", () => {
 
       online = true;
       const flushed = await connector.flushSpool();
-      expect(flushed).toEqual({ flushedCount: 1, remainingCount: 0 });
+      expect(flushed).toEqual({
+        flushedCount: 1,
+        remainingCount: 0,
+        quarantinedCount: 0,
+      });
       expect(deliveredBodies).toHaveLength(1);
       expect(deliveredBodies[0]).toContain("perm_id_1");
       expect(deliveredBodies[0]).toContain('"reviewStatus":"unreviewed"');
@@ -156,9 +160,11 @@ describe("BPSRUN-40 optional portal connector", () => {
           status: "passed",
           results: [],
         });
-        await expect(connector.submitRunRecord(record)).rejects.toThrow(
-          /real directory/i,
-        );
+        const symOutcome = await connector.submitRunRecord(record);
+        expect(symOutcome.delivered).toBe(false);
+        expect(symOutcome.spooled).toBe(false);
+        expect(symOutcome.reason).toContain("status 503");
+        expect(symOutcome.reason).toMatch(/real directory/i);
 
         writeFileSync(
           path.join(realTarget, "1700000000000-entry.json"),
@@ -268,9 +274,152 @@ describe("BPSRUN-40 optional portal connector", () => {
       const flushed = await connector.flushSpool();
       expect(flushed).toEqual({
         flushedCount: 0,
-        remainingCount: badPaths.length,
+        remainingCount: 0,
+        quarantinedCount: badPaths.length,
       });
       expect(sent).toBe(0);
+    } finally {
+      rmSync(spoolDir, { recursive: true, force: true });
+    }
+  });
+
+  it("quarantines corrupt JSON, 4xx poison entries, keeps 5xx retryable, honors AbortSignal, rejects bad URLs, and preserves transport error on writeSpoolEntry failure", async () => {
+    for (const badUrl of [
+      "https://user:pass@portal.example.test",
+      "https://portal.example.test?foo=bar",
+      "https://portal.example.test#frag",
+    ]) {
+      expect(() =>
+        createPortalConnector({
+          enabled: true,
+          endpoint: badUrl,
+          token: "SYNTHETIC_PROJECT_TOKEN",
+        }),
+      ).toThrow(/credentials|query|fragment/i);
+    }
+
+    const spoolDir = mkdtempSync(path.join(tmpdir(), "upf-spool-poison-"));
+    try {
+      // Corrupt JSON
+      writeFileSync(path.join(spoolDir, "1-corrupt.json"), "{not-json", "utf8");
+      // Valid entry returning 422 (non-retryable poison)
+      writeFileSync(
+        path.join(spoolDir, "2-422.json"),
+        JSON.stringify({
+          schemaVersion: 1,
+          id: "2-422",
+          kind: "run-record",
+          endpointPath: "/runs/local-records",
+          payload: { id: "poison" },
+          createdAt: "2026-12-12T00:00:00Z",
+        }),
+        "utf8",
+      );
+      // Valid entry returning 503 (transient, must stay in spool)
+      writeFileSync(
+        path.join(spoolDir, "3-503.json"),
+        JSON.stringify({
+          schemaVersion: 1,
+          id: "3-503",
+          kind: "run-record",
+          endpointPath: "/runs/local-records",
+          payload: { id: "transient" },
+          createdAt: "2026-12-12T00:00:00Z",
+        }),
+        "utf8",
+      );
+      let calls = 0;
+      const connector = createPortalConnector({
+        enabled: true,
+        endpoint: "https://portal.example.test",
+        token: "SYNTHETIC_PROJECT_TOKEN",
+        spoolDir,
+        transport: ({ body }) => {
+          calls += 1;
+          if (body.includes("poison")) {
+            return Promise.resolve({ ok: false, status: 422 });
+          }
+          return Promise.resolve({ ok: false, status: 503 });
+        },
+      });
+      const flushed = await connector.flushSpool();
+      expect(flushed).toEqual({
+        flushedCount: 0,
+        remainingCount: 1,
+        quarantinedCount: 2,
+      });
+      expect(calls).toBe(3); // 1 attempt for 422 (no retry), 2 attempts for 503 (1 retry)
+
+      // Pre-aborted signal must not call transport or quarantine
+      const ac = new AbortController();
+      ac.abort();
+      const abortedFlush = await connector.flushSpool(ac.signal);
+      expect(abortedFlush).toEqual({
+        flushedCount: 0,
+        remainingCount: 1,
+        quarantinedCount: 0,
+      });
+      expect(calls).toBe(3);
+
+      // Default fetch transport applies timeoutMs via AbortSignal
+      const originalFetch = globalThis.fetch;
+      globalThis.fetch = (_url: unknown, init?: RequestInit) =>
+        new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () => {
+            reject(
+              Object.assign(new Error("timed out"), { name: "TimeoutError" }),
+            );
+          });
+        });
+      try {
+        const timeoutConnector = createPortalConnector({
+          enabled: true,
+          endpoint: "https://portal.example.test",
+          token: "SYNTHETIC_PROJECT_TOKEN",
+          timeoutMs: 25,
+        });
+        const record = createLocalRunRecord({
+          runId: "run-timeout",
+          startedAt: "2026-12-12T00:00:00Z",
+          finishedAt: "2026-12-12T00:00:01Z",
+          environment: "dev",
+          applicationVersion: "1.0.0",
+          status: "passed",
+          results: [],
+        });
+        const timeoutOutcome = await timeoutConnector.submitRunRecord(record);
+        expect(timeoutOutcome.delivered).toBe(false);
+        expect(timeoutOutcome.spooled).toBe(false);
+        expect(timeoutOutcome.reason).toMatch(/timed out/i);
+      } finally {
+        globalThis.fetch = originalFetch;
+      }
+
+      // writeSpoolEntry failure preserves original transport error context
+      const fileAsSpoolDir = path.join(spoolDir, "not-a-dir");
+      writeFileSync(fileAsSpoolDir, "block", "utf8");
+      const failingSpoolConnector = createPortalConnector({
+        enabled: true,
+        endpoint: "https://portal.example.test",
+        token: "SYNTHETIC_PROJECT_TOKEN",
+        spoolDir: fileAsSpoolDir,
+        transport: () => Promise.resolve({ ok: false, status: 503 }),
+      });
+      const record = createLocalRunRecord({
+        runId: "run-spool-write-fail",
+        startedAt: "2026-12-12T00:00:00Z",
+        finishedAt: "2026-12-12T00:00:01Z",
+        environment: "dev",
+        applicationVersion: "1.0.0",
+        status: "passed",
+        results: [],
+      });
+      const writeFailOutcome =
+        await failingSpoolConnector.submitRunRecord(record);
+      expect(writeFailOutcome.delivered).toBe(false);
+      expect(writeFailOutcome.spooled).toBe(false);
+      expect(writeFailOutcome.reason).toContain("status 503");
+      expect(writeFailOutcome.reason).toContain("spool write failed:");
     } finally {
       rmSync(spoolDir, { recursive: true, force: true });
     }

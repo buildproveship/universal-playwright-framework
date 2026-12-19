@@ -201,4 +201,60 @@ describe("BPSRUN-47 test inventory with revisions", () => {
       rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  it("tracks NodeNext .js->.ts imports, re-exports, dynamic imports, and reports duplicate ID collisions", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "upf-inv-nodenext-"));
+    try {
+      mkdirSync(path.join(dir, "pages"), { recursive: true });
+      mkdirSync(path.join(dir, "tests"), { recursive: true });
+      writeFileSync(
+        path.join(dir, "pages/leaf.ts"),
+        "export const leaf = 'v1';\n",
+      );
+      writeFileSync(
+        path.join(dir, "pages/barrel.ts"),
+        'export { leaf } from "./leaf.js";\n',
+      );
+      writeFileSync(
+        path.join(dir, "pages/lazy.ts"),
+        "export const lazy = 'L1';\n",
+      );
+      writeFileSync(
+        path.join(dir, "tests/flow.spec.ts"),
+        [
+          'import { leaf } from "../pages/barrel.js";',
+          'test("reexport + dynamic", { annotation: { type: "rr-id", description: "nn_1" } }, async () => {',
+          '  const dyn = await import("../pages/lazy.js");',
+          "  return `${leaf}-${dyn.lazy}`;",
+          "});",
+        ].join("\n"),
+      );
+      const inv1 = generateTestInventory({
+        rootDir: dir,
+        repositoryId: "org/repo",
+        commitRevision: "6".repeat(40),
+      });
+      expect(inv1.items[0].dependencies).toEqual([
+        "pages/barrel.ts",
+        "pages/lazy.ts",
+        "pages/leaf.ts",
+      ]);
+
+      writeFileSync(
+        path.join(dir, "tests/dup.spec.ts"),
+        'test("duplicate", { annotation: { type: "rr-id", description: "nn_1" } }, async () => {});\n',
+      );
+      const inv2 = generateTestInventory({
+        rootDir: dir,
+        repositoryId: "org/repo",
+        commitRevision: "7".repeat(40),
+      });
+      const diff = compareInventories(inv1, inv2);
+      expect(diff.duplicates).toEqual([
+        { side: "after", id: "nn_1", count: 2 },
+      ]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });

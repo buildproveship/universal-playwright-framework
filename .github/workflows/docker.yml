@@ -138,7 +138,7 @@ jobs:
       - name: Build and optionally push linux/arm64 image to ECR
         env:
           AWS_ECR_PUSH_ROLE_ARN: ${{ vars.AWS_ECR_PUSH_ROLE_ARN }}
-          AWS_REGION: ap-south-1
+          AWS_REGION: us-east-1
           GIT_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail

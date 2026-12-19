@@ -216,10 +216,16 @@ async function executeOwnedLocalAdapterInternal(
           .find((item) => item.attemptNumber === attempt.attemptNumber)
           ?.scenarios.find((item) => item.scenarioId === scenario.scenarioId);
         if (business?.evidenceStatus !== "available") continue;
+        if (
+          attempt.attemptNumber !== 1 ||
+          scenario.scenarioId !== "local-demo-navigation"
+        ) {
+          continue;
+        }
         for (const item of scenario.cleanupDiagnostics ?? []) {
           diagnostics.push({
-            attemptNumber: 1,
-            scenarioId: "local-demo-navigation",
+            attemptNumber: attempt.attemptNumber,
+            scenarioId: scenario.scenarioId,
             ...item,
           });
         }

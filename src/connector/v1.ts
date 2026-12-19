@@ -16,6 +16,7 @@ export interface ConnectorConfig {
   readonly projectId?: string;
   readonly spoolDir?: string;
   readonly transport?: PortalTransport;
+  readonly timeoutMs?: number;
 }
 
 export interface ReviewAwareRunResult {
@@ -75,9 +76,22 @@ export function classifyReviewStates(
   });
 }
 
-function defaultFetchTransport(): PortalTransport {
+const DEFAULT_FETCH_TIMEOUT_MS = 15_000;
+
+function defaultFetchTransport(
+  timeoutMs = DEFAULT_FETCH_TIMEOUT_MS,
+): PortalTransport {
   return async ({ url, method, headers, body, signal }) => {
-    const res = await fetch(url, { method, headers, body, signal });
+    const timeoutSignal = AbortSignal.timeout(timeoutMs);
+    const effectiveSignal = signal
+      ? AbortSignal.any([signal, timeoutSignal])
+      : timeoutSignal;
+    const res = await fetch(url, {
+      method,
+      headers,
+      body,
+      signal: effectiveSignal,
+    });
     return { ok: res.ok, status: res.status };
   };
 }
@@ -103,6 +117,16 @@ export function createPortalConnector(config: ConnectorConfig) {
         "Portal connector requires an https:// endpoint URL unless a custom transport is supplied",
       );
     }
+    if (
+      parsedEndpoint.username !== "" ||
+      parsedEndpoint.password !== "" ||
+      parsedEndpoint.search !== "" ||
+      parsedEndpoint.hash !== ""
+    ) {
+      throw new Error(
+        "Portal connector endpoint must not include credentials, query parameters, or fragments",
+      );
+    }
     endpoint = parsedEndpoint.href.replace(/\/+$/, "");
     if (config.projectId !== undefined) {
       if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(config.projectId)) {
@@ -114,7 +138,7 @@ export function createPortalConnector(config: ConnectorConfig) {
     }
   }
   const token = config.token ?? "";
-  const transport = config.transport ?? defaultFetchTransport();
+  const transport = config.transport ?? defaultFetchTransport(config.timeoutMs);
 
   async function submit(
     kind: "inventory" | "run-record",
@@ -143,18 +167,31 @@ export function createPortalConnector(config: ConnectorConfig) {
       const reason =
         error instanceof Error ? error.message : "Portal delivery failed";
       if (config.spoolDir) {
-        const spoolPath = writeSpoolEntry(config.spoolDir, {
-          kind,
-          endpointPath,
-          payload,
-        });
-        return {
-          enabled: true,
-          delivered: false,
-          spooled: true,
-          spoolPath,
-          reason,
-        };
+        try {
+          const spoolPath = writeSpoolEntry(config.spoolDir, {
+            kind,
+            endpointPath,
+            payload,
+          });
+          return {
+            enabled: true,
+            delivered: false,
+            spooled: true,
+            spoolPath,
+            reason,
+          };
+        } catch (spoolError) {
+          const spoolReason =
+            spoolError instanceof Error
+              ? spoolError.message
+              : "Spool write failed";
+          return {
+            enabled: true,
+            delivered: false,
+            spooled: false,
+            reason: `${reason}; spool write failed: ${spoolReason}`,
+          };
+        }
       }
       return { enabled: true, delivered: false, spooled: false, reason };
     }
@@ -201,9 +238,10 @@ export function createPortalConnector(config: ConnectorConfig) {
     async flushSpool(signal?: AbortSignal): Promise<{
       readonly flushedCount: number;
       readonly remainingCount: number;
+      readonly quarantinedCount: number;
     }> {
       if (!active || !config.spoolDir) {
-        return { flushedCount: 0, remainingCount: 0 };
+        return { flushedCount: 0, remainingCount: 0, quarantinedCount: 0 };
       }
       return flushSpoolEntries({
         spoolDir: config.spoolDir,

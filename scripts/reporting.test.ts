@@ -8,10 +8,8 @@ import {
   mkdtempSync,
   readFileSync,
   readdirSync,
-  renameSync,
   rmSync,
   symlinkSync,
-  unlinkSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -25,9 +23,6 @@ import {
 import { saveExecutionReport } from "../src/reporting/output";
 import { MAX_EXECUTION_ATTEMPTS } from "../src/execution/limits";
 import { createReportFixtures } from "../features/reporting/report-fixture";
-
-const repositoryRoot = path.resolve(__dirname, "../../..");
-const reportsDirectory = path.join(repositoryRoot, "reports");
 
 test("the typed report retains Cucumber evidence from real retried execution", async () => {
   const summary = await executeReviewedScenarios({
@@ -116,48 +111,43 @@ test("human text escapes terminal controls while JSON preserves names as data", 
 });
 
 test("report files use a generated name and contain the authoritative outputs", () => {
+  const workspace = mkdtempSync(path.join(tmpdir(), "upf-report-out-"));
   const report = createExecutionReport(createReportFixtures()[0]);
-  const files = saveExecutionReport(report);
-  const textPath = path.join(repositoryRoot, files.text);
-  const jsonPath = path.join(repositoryRoot, files.json);
 
   try {
+    const files = saveExecutionReport(report, workspace);
+    const textPath = path.join(workspace, files.text);
+    const jsonPath = path.join(workspace, files.json);
     assert.match(files.text, /^reports\/local-report-[0-9a-f-]+\.txt$/);
     assert.match(files.json, /^reports\/local-report-[0-9a-f-]+\.json$/);
     assert.match(readFileSync(textPath, "utf8"), /attempts=2/);
     assert.deepEqual(JSON.parse(readFileSync(jsonPath, "utf8")), report);
     assert.equal(lstatSync(jsonPath).isSymbolicLink(), false);
   } finally {
-    unlinkSync(textPath);
-    unlinkSync(jsonPath);
+    rmSync(workspace, { recursive: true, force: true });
   }
 });
 
 test("report output refuses a symlink directory without writing through it", () => {
-  const backupDirectory = path.join(
-    repositoryRoot,
-    `.reports-backup-${process.pid}`,
-  );
+  const workspace = mkdtempSync(path.join(tmpdir(), "upf-report-sym-ws-"));
   const externalDirectory = mkdtempSync(
     path.join(tmpdir(), "rrdweb5-report-output-"),
   );
-  renameSync(reportsDirectory, backupDirectory);
-  let linkCreated = false;
+  const isolatedReports = path.join(workspace, "reports");
 
   try {
-    symlinkSync(externalDirectory, reportsDirectory, "dir");
-    linkCreated = true;
+    symlinkSync(externalDirectory, isolatedReports, "dir");
     assert.throws(
       () =>
-        saveExecutionReport(createExecutionReport(createReportFixtures()[0])),
+        saveExecutionReport(
+          createExecutionReport(createReportFixtures()[0]),
+          workspace,
+        ),
       /Local report output is unavailable/,
     );
     assert.deepEqual(readdirSync(externalDirectory), []);
   } finally {
-    if (linkCreated) {
-      unlinkSync(reportsDirectory);
-    }
-    renameSync(backupDirectory, reportsDirectory);
+    rmSync(workspace, { recursive: true, force: true });
     rmSync(externalDirectory, { recursive: true, force: true });
   }
 });

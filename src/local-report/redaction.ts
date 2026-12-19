@@ -1,7 +1,16 @@
 import { orderedSecrets } from "../secret-values";
-import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  closeSync,
+  fstatSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import path from "node:path";
+import { sha256Hex } from "../validation/canonical-digest";
+
+const MAX_EVIDENCE_ARTIFACT_BYTES = 10 * 1024 * 1024;
 
 export type EvidenceKind = "trace" | "screenshot" | "video" | "log";
 
@@ -153,27 +162,66 @@ export function saveEvidenceArtifact(options: {
   readonly content?: Buffer | string;
   readonly sourceFilePath?: string;
   readonly redactionPolicy?: RedactionPolicy;
+  readonly maxBytes?: number;
 }): EvidenceArtifactRecord {
   try {
+    const maxBytes = options.maxBytes ?? MAX_EVIDENCE_ARTIFACT_BYTES;
     let bytes: Buffer;
     if (options.content !== undefined) {
       if (typeof options.content === "string") {
+        if (Buffer.byteLength(options.content, "utf8") > maxBytes) {
+          return {
+            kind: options.kind,
+            captureStatus: "unavailable",
+            reason: `Evidence artifact exceeds max size of ${String(maxBytes)} bytes`,
+          };
+        }
         const redacted = redactRecordData(
           options.content,
           options.redactionPolicy,
         );
         bytes = Buffer.from(redacted.value, "utf8");
-      } else if (options.kind === "log") {
-        const redacted = redactRecordData(
-          options.content.toString("utf8"),
-          options.redactionPolicy,
-        );
-        bytes = Buffer.from(redacted.value, "utf8");
       } else {
-        bytes = options.content;
+        if (options.content.byteLength > maxBytes) {
+          return {
+            kind: options.kind,
+            captureStatus: "unavailable",
+            reason: `Evidence artifact exceeds max size of ${String(maxBytes)} bytes`,
+          };
+        }
+        if (options.kind === "log") {
+          const redacted = redactRecordData(
+            options.content.toString("utf8"),
+            options.redactionPolicy,
+          );
+          bytes = Buffer.from(redacted.value, "utf8");
+        } else {
+          bytes = options.content;
+        }
       }
     } else if (options.sourceFilePath) {
-      const raw = readFileSync(options.sourceFilePath);
+      const fd = openSync(options.sourceFilePath, "r");
+      let raw: Buffer;
+      try {
+        const stats = fstatSync(fd);
+        if (!stats.isFile()) {
+          return {
+            kind: options.kind,
+            captureStatus: "unavailable",
+            reason: "Evidence source path must be a regular file",
+          };
+        }
+        if (stats.size > maxBytes) {
+          return {
+            kind: options.kind,
+            captureStatus: "unavailable",
+            reason: `Evidence artifact exceeds max size of ${String(maxBytes)} bytes`,
+          };
+        }
+        raw = readFileSync(fd);
+      } finally {
+        closeSync(fd);
+      }
       if (options.kind === "log") {
         const redacted = redactRecordData(
           raw.toString("utf8"),
@@ -222,7 +270,7 @@ export function saveEvidenceArtifact(options: {
       kind: options.kind,
       captureStatus: "captured",
       relativePath: relPath,
-      contentHash: createHash("sha256").update(bytes).digest("hex"),
+      contentHash: sha256Hex(bytes),
       byteSize: bytes.byteLength,
     };
   } catch (error) {

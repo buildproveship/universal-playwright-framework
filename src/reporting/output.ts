@@ -21,8 +21,8 @@ export interface SavedReportFiles {
   readonly json: string;
 }
 
-function ownedReportDirectory(): string {
-  const directory = path.join(realpathSync(REPOSITORY_ROOT), "reports");
+function ownedReportDirectory(baseDir = REPOSITORY_ROOT): string {
+  const directory = path.join(realpathSync(baseDir), "reports");
   try {
     lstatSync(directory);
   } catch (error) {
@@ -71,8 +71,11 @@ function createExclusiveFile(filePath: string, content: string): void {
   }
 }
 
-export function saveExecutionReport(report: ExecutionReport): SavedReportFiles {
-  const directory = ownedReportDirectory();
+export function saveExecutionReport(
+  report: ExecutionReport,
+  baseDir?: string,
+): SavedReportFiles {
+  const directory = ownedReportDirectory(baseDir);
   const outputId = randomUUID();
   const textName = `local-report-${outputId}.txt`;
   const jsonName = `local-report-${outputId}.json`;

@@ -207,6 +207,26 @@ export function readPnpmLockAsNpmLock(lockPath: string): LockMetadata {
         addEntry(`node_modules/${name}`, name, meta.version);
     }
   }
+  const clearOptionalTransitively = (
+    location: string,
+    seen = new Set<string>(),
+  ): void => {
+    if (seen.has(location)) return;
+    seen.add(location);
+    const entry = packages[location] as {
+      optional?: boolean;
+      dependencies?: Record<string, string>;
+    } | null;
+    if (!entry) return;
+    delete entry.optional;
+    for (const childName of Object.keys(entry.dependencies ?? {})) {
+      const childLocation = lockLocation(packages, location, childName);
+      if (childLocation) {
+        clearOptionalTransitively(childLocation, seen);
+      }
+    }
+  };
+
   // Hoist the first reachable version. A conflicting version belongs under
   // its requesting package, where npm and Node can actually resolve it.
   for (const [from, name, raw, optional] of pending) {
@@ -217,7 +237,9 @@ export function readPnpmLockAsNpmLock(lockPath: string): LockMetadata {
         optional?: boolean;
       };
       if (entry.version === raw.split("(")[0]) {
-        if (!optional) delete entry.optional;
+        if (!optional && entry.optional) {
+          clearOptionalTransitively(existing);
+        }
         continue;
       }
     }
