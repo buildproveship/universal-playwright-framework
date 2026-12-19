@@ -78,7 +78,7 @@
     "test": "pnpm run check && pnpm run check:review-pins && pnpm run test:unit && pnpm run test:browser",
     "test:vitest": "vitest run",
     "test:unit": "pnpm run build:cucumber && pnpm run test:vitest && node dist/cucumber/scripts/check-core-boundary.js && node dist/cucumber/scripts/check-public-api.js && node --test --test-concurrency=1 dist/cucumber/scripts/data-references.test.js dist/cucumber/scripts/canonical-digest.test.js dist/cucumber/scripts/reference-only-preparation.test.js dist/cucumber/scripts/runtime-login-ordering.test.js dist/cucumber/scripts/shared-helpers.test.js dist/cucumber/scripts/runtime-login-cleanup.test.js dist/cucumber/scripts/windows-taskkill.test.js dist/cucumber/scripts/teardown-evidence.test.js dist/cucumber/scripts/teardown-worker.test.js dist/cucumber/scripts/guarded-route.test.js dist/cucumber/scripts/paused-work-clock.test.js dist/cucumber/scripts/feature-validation.test.js dist/cucumber/scripts/agentic-rehearsal.test.js dist/cucumber/scripts/reuse-readiness.test.js dist/cucumber/scripts/reuse-readiness-candidates.test.js dist/cucumber/scripts/reuse-readiness-reports.test.js dist/cucumber/scripts/private-starter.test.js dist/cucumber/scripts/private-starter-lockfile.test.js dist/cucumber/scripts/fake-playwright.test.js dist/cucumber/scripts/shared-steps-no-product-copy.test.js dist/cucumber/scripts/npm-scope.test.js dist/cucumber/scripts/test-data-restore.test.js dist/cucumber/scripts/install-policy.test.js dist/cucumber/scripts/npm-pack-metadata.test.js dist/cucumber/scripts/runtime-login-cleanup-deadline.test.js && cucumber-js --profile input-preparation && cucumber-js --profile reporting && pnpm run test:typescript-source-policy",
-    "test:browser": "pnpm run build:cucumber && node --test --test-concurrency=1 dist/cucumber/scripts/runtime-login.test.js dist/cucumber/scripts/approved-login.test.js dist/cucumber/scripts/approved-login-lifecycle.test.js dist/cucumber/scripts/approved-login-reporting.test.js dist/cucumber/scripts/execution-adapter.test.js dist/cucumber/scripts/reporting.test.js dist/cucumber/scripts/adapter-contract.test.js dist/cucumber/scripts/cucumber-timeouts.test.js dist/cucumber/scripts/authentication-only.test.js dist/cucumber/scripts/owned-local-adapter.test.js dist/cucumber/scripts/owned-local-evidence.test.js dist/cucumber/scripts/runtime-login-entry.test.js dist/cucumber/scripts/runtime-login-package.test.js dist/cucumber/scripts/isolated-product-playwright.test.js dist/cucumber/scripts/runtime-login-cancellation-browser.test.js dist/cucumber/scripts/imported-adapter.test.js && cucumber-js --config cucumber.json && cucumber-js --profile adapter && cucumber-js --profile retry-regression && pnpm run test:readiness",
+    "test:browser": "pnpm run build:cucumber && node --test --test-concurrency=1 dist/cucumber/scripts/runner-smoke-redirect.test.js dist/cucumber/scripts/runtime-login.test.js dist/cucumber/scripts/approved-login.test.js dist/cucumber/scripts/approved-login-lifecycle.test.js dist/cucumber/scripts/approved-login-reporting.test.js dist/cucumber/scripts/execution-adapter.test.js dist/cucumber/scripts/reporting.test.js dist/cucumber/scripts/adapter-contract.test.js dist/cucumber/scripts/cucumber-timeouts.test.js dist/cucumber/scripts/authentication-only.test.js dist/cucumber/scripts/owned-local-adapter.test.js dist/cucumber/scripts/owned-local-evidence.test.js dist/cucumber/scripts/runtime-login-entry.test.js dist/cucumber/scripts/runtime-login-package.test.js dist/cucumber/scripts/isolated-product-playwright.test.js dist/cucumber/scripts/runtime-login-cancellation-browser.test.js dist/cucumber/scripts/imported-adapter.test.js && cucumber-js --config cucumber.json && cucumber-js --profile adapter && cucumber-js --profile retry-regression && pnpm run test:readiness",
     "check:review-pins": "pnpm run build && node dist/cucumber/scripts/check-review-pins.js",
     "review:revision": "pnpm run build && node dist/cucumber/scripts/reviewed-revision.js",
     "execute:synthetic": "pnpm run build:cucumber && node dist/cucumber/src/execution/cli.js",
@@ -123,7 +123,6 @@
     "jiti": "^2.7.0",
     "prettier": "3.10.1",
     "rimraf": "^6.1.4",
-    "typescript": "5.9.3",
     "vite": "8.4.2",
     "vitest": "5.1.2",
     "yaml": "2.9.1"
@@ -136,6 +135,7 @@
     "p-queue": "6.6.2",
     "p-retry": "4.6.2",
     "playwright-core": "1.65.1",
+    "typescript": "5.9.3",
     "zod": "4.6.7"
   },
   "files": [

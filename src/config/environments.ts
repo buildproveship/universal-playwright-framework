@@ -1,3 +1,4 @@
+import { orderedSecrets } from "../secret-values";
 import { z } from "zod";
 import type {
   RuntimeSecretProvider,
@@ -209,10 +210,8 @@ export function redactSecrets(
   secrets: readonly (string | undefined)[],
 ): string {
   let output = value;
-  for (const secret of secrets) {
-    if (secret && secret.length > 0) {
-      output = output.split(secret).join("[REDACTED]");
-    }
+  for (const secret of orderedSecrets(secrets)) {
+    output = output.split(secret).join("[REDACTED]");
   }
   return output;
 }

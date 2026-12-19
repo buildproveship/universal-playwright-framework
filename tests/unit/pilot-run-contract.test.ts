@@ -2,7 +2,7 @@
 // Review status: Not Reviewed
 // Evidence: synthetic
 // Scope: Exercises BPSRUN-39 logical-run idempotency, single active worker deduplication, conflicting-parameter rejection, cancelled non-replay, and auth-only non-journey classification.
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   classifyAuthOnlyOutcome,
   describePilotContractStatus,
@@ -162,4 +162,94 @@ describe("BPSRUN-39 pilot run contract and logical-run idempotency", () => {
       code: "CANCELLED_NO_REPLAY",
     });
   });
+});
+
+it("releases synchronous failures and preserves real errors racing cancellation", async () => {
+  const coordinator = new PilotRunCoordinator<number>();
+  const runId = "failure";
+  const input = { runId, request: {}, execute: () => Promise.resolve(4) };
+  const failure = new Error("worker failed");
+  await expect(
+    coordinator.runOnce({
+      ...input,
+      execute: () => {
+        throw failure;
+      },
+    }),
+  ).rejects.toBe(failure);
+  const pending = coordinator.runOnce({
+    ...input,
+    execute: () => Promise.reject(failure),
+  });
+  coordinator.cancel(runId);
+  await expect(pending).rejects.toBe(failure);
+  await expect(coordinator.runOnce(input)).resolves.toMatchObject({
+    code: "CANCELLED_NO_REPLAY",
+  });
+});
+it("bounds retained records while preserving cancellation and completed results", async () => {
+  const coordinator = new PilotRunCoordinator<number>();
+  const input = { request: {}, execute: () => Promise.resolve(4) };
+  await coordinator.runOnce({ ...input, runId: "first" });
+  coordinator.cancel("first");
+  for (let id = 1; id < 1024; id++) {
+    await coordinator.runOnce({
+      ...input,
+      runId: String(id),
+      signal: AbortSignal.abort(),
+    });
+  }
+  await expect(
+    coordinator.runOnce({ ...input, runId: "overflow" }),
+  ).resolves.toMatchObject({ outcome: "rejected", code: "INVALID_REQUEST" });
+  await expect(
+    coordinator.runOnce({ ...input, runId: "first" }),
+  ).resolves.toMatchObject({ value: 4, deduplicated: true });
+  await expect(
+    coordinator.runOnce({ ...input, runId: "1" }),
+  ).resolves.toMatchObject({ code: "CANCELLED_NO_REPLAY" });
+});
+it("distinguishes a worker AbortError from the caller's own cancellation", async () => {
+  for (const own of [false, true]) {
+    const coordinator = new PilotRunCoordinator<void>();
+    const controller = new AbortController();
+    const failure = new DOMException("worker", "AbortError");
+    const pending = coordinator.runOnce({
+      runId: "abort",
+      request: {},
+      signal: controller.signal,
+      execute: () => {
+        const reason = new DOMException("cancelled", "AbortError");
+        controller.abort(reason);
+        return Promise.reject(own ? reason : failure);
+      },
+    });
+    if (own)
+      await expect(pending).resolves.toMatchObject({
+        code: "CANCELLED_NO_REPLAY",
+      });
+    else await expect(pending).rejects.toBe(failure);
+  }
+});
+it("evicts expired success values without recycling cancelled IDs", async () => {
+  const clock = vi.spyOn(performance, "now").mockReturnValue(0);
+  const coordinator = new PilotRunCoordinator<number>();
+  const input = {
+    runId: "success",
+    request: {},
+    execute: () => Promise.resolve(1),
+  };
+  await coordinator.runOnce(input);
+  await coordinator.runOnce({
+    ...input,
+    runId: "cancel",
+    signal: AbortSignal.abort(),
+  });
+  clock.mockReturnValue(3600001);
+  await expect(coordinator.runOnce(input)).resolves.toMatchObject({
+    deduplicated: false,
+  });
+  await expect(
+    coordinator.runOnce({ ...input, runId: "cancel" }),
+  ).resolves.toMatchObject({ code: "CANCELLED_NO_REPLAY" });
 });

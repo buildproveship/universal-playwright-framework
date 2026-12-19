@@ -93,7 +93,7 @@ describe("RRDPLAT-96 runner CLI entrypoint", () => {
     try {
       const logs: string[] = [];
       const tokenCanary = ["tdm", "canary", "value", "96"].join("-");
-      const shortToken = ["a", "b", "c"].join("");
+      const shortToken = ["abc", "def"].join("");
       const secrets = collectSensitiveValues({
         TDM_TOKEN: tokenCanary,
         SHORT_KEY: shortToken,

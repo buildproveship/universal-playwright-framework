@@ -29,6 +29,8 @@ import type {
   WorkerPayload,
 } from "./types";
 
+export const INTERNAL_DEADLINE = Symbol("execution deadline");
+
 export async function executeReviewedScenarioAttempt(
   options: ExecutionOptions = {},
   attemptNumber = 1,
@@ -44,11 +46,9 @@ export async function executeReviewedScenarioAttempt(
   }, runTimeoutMs);
   const onAbort = (): void => {
     runController.abort(
-      options.signal?.reason === "run-timeout"
+      options.signal?.reason === INTERNAL_DEADLINE
         ? "run-timeout"
-        : options.signal?.reason === "cleanup-unknown"
-          ? "cleanup-unknown"
-          : "cancelled",
+        : "cancelled",
     );
   };
   options.signal?.addEventListener("abort", onAbort);

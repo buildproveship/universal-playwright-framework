@@ -1,3 +1,4 @@
+import { orderedSecrets } from "../secret-values";
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -62,7 +63,6 @@ function redactStringValue(
   let value = text;
   let count = 0;
   for (const secret of secretValues) {
-    if (!secret) continue;
     const parts = value.split(secret);
     if (parts.length > 1) {
       count += parts.length - 1;
@@ -83,7 +83,7 @@ export function redactRecordData<T>(
   const headerSet = new Set(
     [...DEFAULT_HEADERS, ...(policy.headers ?? [])].map((h) => h.toLowerCase()),
   );
-  const secretValues = (policy.secretValues ?? []).filter((s) => s.length > 0);
+  const secretValues = orderedSecrets(policy.secretValues ?? []);
   const rules = new Set<string>();
   let redactedCount = 0;
 

@@ -2,6 +2,7 @@
 // Review status: Not Reviewed
 // Evidence: synthetic
 // Scope: Cucumber hooks for the container smoke profile; targets RR_BASE_URL and writes traces/videos on failure into RR_OUT_DIR.
+import { settleApprovedRoute } from "../../src/execution/guarded-route";
 import {
   After,
   AfterAll,
@@ -76,7 +77,7 @@ Before(async function (this: RunnerSmokeWorld) {
       await route.abort("blockedbyclient");
       return;
     }
-    await route.continue();
+    await settleApprovedRoute(route, () => undefined);
   });
   await this.context.tracing.start({ screenshots: true, snapshots: true });
   this.page = await this.context.newPage();
