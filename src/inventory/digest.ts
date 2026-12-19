@@ -1,9 +1,12 @@
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
-import canonicalize from "canonicalize";
-import ts from "typescript";
 import {
+  digest as canonicalDigest,
+  sha256Hex,
+} from "../validation/canonical-digest";
+import {
+  collectRelativeModuleSpecifiers,
   extractGherkinTestIdentities,
   extractPlaywrightTestIdentities,
   type ExtractedTestIdentity,
@@ -33,9 +36,7 @@ export interface TestInventory {
   readonly adoptionRequired: readonly string[];
 }
 
-function sha256(value: string): string {
-  return createHash("sha256").update(value).digest("hex");
-}
+import ts from "typescript";
 
 function resolveRealWithinRoot(
   canonicalRoot: string,
@@ -57,12 +58,24 @@ function resolveImportTarget(
 ): string | undefined {
   const fromDir = path.dirname(path.join(canonicalRoot, fromRelPath));
   const base = path.resolve(fromDir, specifier);
-  const candidates = [
-    base,
+  const candidates = [base];
+  if (base.endsWith(".js")) {
+    const stem = base.slice(0, -3);
+    candidates.push(`${stem}.ts`, `${stem}.tsx`, `${stem}.mts`);
+  } else if (base.endsWith(".jsx")) {
+    candidates.push(`${base.slice(0, -4)}.tsx`);
+  } else if (base.endsWith(".mjs")) {
+    candidates.push(`${base.slice(0, -4)}.mts`);
+  } else if (base.endsWith(".cjs")) {
+    candidates.push(`${base.slice(0, -4)}.cts`);
+  }
+  candidates.push(
     `${base}.ts`,
+    `${base}.tsx`,
     `${base}.mts`,
     path.join(base, "index.ts"),
-  ];
+    path.join(base, "index.mts"),
+  );
   for (const candidate of candidates) {
     const rel = resolveRealWithinRoot(canonicalRoot, candidate);
     if (rel !== undefined) {
@@ -98,14 +111,8 @@ function collectTransitiveTsDeps(
       ts.ScriptTarget.Latest,
       true,
     );
-    for (const stmt of sf.statements) {
-      if (
-        ts.isImportDeclaration(stmt) &&
-        ts.isStringLiteral(stmt.moduleSpecifier) &&
-        stmt.moduleSpecifier.text.startsWith(".")
-      ) {
-        queue.push({ from: resolved, specifier: stmt.moduleSpecifier.text });
-      }
+    for (const specifier of collectRelativeModuleSpecifiers(sf)) {
+      queue.push({ from: resolved, specifier });
     }
   }
   return [...visited].sort();
@@ -146,12 +153,15 @@ function discoverTestFiles(canonicalRoot: string): string[] {
 }
 
 function computeSourceDigest(entry: ExtractedTestIdentity): string {
-  const payload = canonicalize({
-    sourceFormat: entry.sourceFormat,
-    normalizedSource: entry.normalizedSource,
-    tags: [...entry.tags].sort(),
-  });
-  return sha256(payload ?? entry.normalizedSource);
+  try {
+    return canonicalDigest({
+      sourceFormat: entry.sourceFormat,
+      normalizedSource: entry.normalizedSource,
+      tags: [...entry.tags].sort(),
+    });
+  } catch {
+    return sha256Hex(entry.normalizedSource);
+  }
 }
 
 function computeImplementationRevision(

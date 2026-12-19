@@ -103,29 +103,35 @@ export async function guardLoginRequests(
   });
   await context.route("**/*", async (route) => {
     pendingRequests += 1;
+    let routeSettled = false;
+    const abortOnce = async (): Promise<void> => {
+      if (routeSettled) return;
+      routeSettled = true;
+      await route.abort("blockedbyclient");
+    };
     try {
       const request = route.request();
       if (policy && (policyReason || policyFailed)) {
-        await route.abort("blockedbyclient");
+        await abortOnce();
         return;
       }
       const confirmDenial = active
         ? policy?.denyKnownResource?.(request)
         : undefined;
       if (confirmDenial) {
-        await route.abort("blockedbyclient");
+        await abortOnce();
         confirmDenial();
         return;
       }
       const url = new URL(request.url());
       if (url.origin !== approvedOrigin || url.username || url.password) {
         record("off-origin");
-        await route.abort("blockedbyclient");
+        await abortOnce();
         return;
       }
       if (request.isNavigationRequest() && request.url() !== loginUrl) {
         record("document-destination");
-        await route.abort("blockedbyclient");
+        await abortOnce();
         return;
       }
       if (policy) {
@@ -138,7 +144,7 @@ export async function guardLoginRequests(
         }
         if (!active || !allowed || policyReason || policyFailed) {
           if (!active && allowed) policyFailed = true;
-          await route.abort("blockedbyclient");
+          await abortOnce();
           return;
         }
       }
@@ -146,7 +152,7 @@ export async function guardLoginRequests(
         policy?.assertDispatchable?.(request);
       } catch {
         policyFailed = true;
-        await route.abort("blockedbyclient");
+        await abortOnce();
         return;
       }
       const response = await route.fetch({
@@ -158,29 +164,33 @@ export async function guardLoginRequests(
         // Reject even same-origin redirects rather than handing a 30x to Chromium.
         if (response.status() >= 300 && response.status() < 400) {
           record("http-redirect");
-          await route.abort("blockedbyclient");
+          await abortOnce();
           return;
         }
         if (policy) {
           if (policyReason || policyFailed) {
-            await route.abort("blockedbyclient");
+            await abortOnce();
             return;
           }
           try {
             policy.response(request, response.status());
           } catch {
             policyFailed = true;
-            await route.abort("blockedbyclient");
+            await abortOnce();
             return;
           }
         }
+        routeSettled = true;
         await route.fulfill({ response });
       } finally {
         await response.dispose();
       }
     } catch {
       record("transport-error");
-      await route.abort("blockedbyclient").catch(() => undefined);
+      if (!routeSettled) {
+        routeSettled = true;
+        await route.abort("blockedbyclient").catch(() => undefined);
+      }
     } finally {
       pendingRequests -= 1;
       if (!pendingRequests) drained?.();

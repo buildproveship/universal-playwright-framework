@@ -66,4 +66,6 @@ jobs:
           node_modules/.bin/bps-arch-guard --base "$BASE_SHA"
       - name: Run repository checks
         if: steps.paths.outputs.docs != 'true'
-        run: pnpm run check
+        run: |
+          pnpm run check
+          pnpm run check:review-pins

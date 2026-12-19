@@ -110,21 +110,39 @@ export async function runTestDataProviderConformance(
   }
   checks.push("capabilities");
 
-  const health = await provider.health(context);
-  if (health.outcome !== "completed" || health.value.status !== "healthy") {
-    failures.push("health check did not report healthy");
-  } else {
-    checks.push("health");
+  try {
+    const health = await provider.health(context);
+    if (health.outcome !== "completed" || health.value.status !== "healthy") {
+      failures.push("health check did not report healthy");
+    } else {
+      checks.push("health");
+    }
+  } catch (error) {
+    failures.push(
+      error instanceof Error
+        ? `health threw: ${error.message}`
+        : "health threw",
+    );
   }
 
-  const reserveReqId = `conf-reserve-${randomUUID()}`;
-  const reserved = await provider.reserve(context, {
-    requestId: reserveReqId,
-    recipe,
-    runId: `conf-run-${randomUUID()}`,
-    expiresAt: new Date(Date.now() + 60_000).toISOString(),
-    resetPolicy,
-  });
+  let reserved: ProviderResult<ProviderReservation>;
+  try {
+    const reserveReqId = `conf-reserve-${randomUUID()}`;
+    reserved = await provider.reserve(context, {
+      requestId: reserveReqId,
+      recipe,
+      runId: `conf-run-${randomUUID()}`,
+      expiresAt: new Date(Date.now() + 60_000).toISOString(),
+      resetPolicy,
+    });
+  } catch (error) {
+    failures.push(
+      error instanceof Error
+        ? `reserve threw: ${error.message}`
+        : "reserve threw",
+    );
+    return { passed: false, checks, failures };
+  }
   if (reserved.outcome !== "completed") {
     failures.push(`reserve failed: ${reserved.code}`);
     return { passed: false, checks, failures };

@@ -101,6 +101,28 @@ export interface ResolvedCredentials {
   readonly storageStatePath?: string;
 }
 
+function normalizeHostPattern(entry: string): string {
+  const lower = entry.trim().toLowerCase();
+  if (lower.endsWith(":80")) {
+    return `${lower.slice(0, -3)}:80`;
+  }
+  return lower;
+}
+
+function normalizeUrlHost(parsed: URL): string {
+  const hostname = parsed.hostname.toLowerCase();
+  if (parsed.port === "") {
+    return hostname;
+  }
+  if (
+    (parsed.protocol === "http:" && parsed.port === "80") ||
+    (parsed.protocol === "https:" && parsed.port === "443")
+  ) {
+    return hostname;
+  }
+  return `${hostname}:${parsed.port}`;
+}
+
 export function resolveEnvironmentConfig(
   input: unknown,
   requestedEnvironment?: string,
@@ -118,7 +140,10 @@ export function resolveEnvironmentConfig(
   const envConfig = parsed.environments[environmentName];
   const url = new URL(envConfig.baseUrl);
   const allowedHosts = Array.from(
-    new Set([url.host, ...(envConfig.guardedRoute?.allowedHosts ?? [])]),
+    new Set([
+      normalizeUrlHost(url),
+      ...(envConfig.guardedRoute?.allowedHosts ?? []).map(normalizeHostPattern),
+    ]),
   );
   return {
     environmentName,
@@ -220,13 +245,29 @@ export function isHostAllowed(
   targetUrl: string,
   guardedRoute: ResolvedEnvironment["guardedRoute"],
 ): { readonly allowed: boolean; readonly host: string } {
-  const parsed = new URL(targetUrl);
-  const host = parsed.host.toLowerCase();
+  let parsed: URL;
+  try {
+    parsed = new URL(targetUrl);
+  } catch {
+    return { allowed: false, host: "" };
+  }
+  if (
+    (parsed.protocol !== "http:" && parsed.protocol !== "https:") ||
+    parsed.hostname === ""
+  ) {
+    return { allowed: false, host: "" };
+  }
+  const host = normalizeUrlHost(parsed);
   if (!guardedRoute.enabled) {
     return { allowed: true, host };
   }
-  const allowed = guardedRoute.allowedHosts.some(
-    (entry) => entry.toLowerCase() === host,
-  );
+  const defaultPort = parsed.protocol === "http:" ? ":80" : ":443";
+  const allowed = guardedRoute.allowedHosts.some((entry) => {
+    const normalized = entry.toLowerCase();
+    const candidate = normalized.endsWith(defaultPort)
+      ? normalized.slice(0, -defaultPort.length)
+      : normalized;
+    return candidate === host;
+  });
   return { allowed, host };
 }

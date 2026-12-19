@@ -10,6 +10,7 @@ import { mkdtemp, readFile, writeFile, lstat, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
+import { resolvePackedTarball } from "./npm-pack-metadata";
 
 const exec = promisify(execFile);
 const root = path.resolve(__dirname, "../../..");
@@ -31,13 +32,17 @@ test(
           maxBuffer: 1024 * 1024,
         },
       );
+      const tarball = resolvePackedTarball(
+        directory,
+        packed.stdout,
+        "@buildproveship/playwright-framework",
+      );
       const metadata = JSON.parse(packed.stdout) as {
         filename: string;
         integrity: string;
         shasum: string;
       }[];
       assert.equal(metadata.length, 1);
-      const tarball = path.join(directory, metadata[0].filename);
       const sha256 = createHash("sha256")
         .update(await readFile(tarball))
         .digest("hex");
@@ -116,6 +121,10 @@ test(
           path.join(
             installed,
             "dist/cucumber/scripts/runtime-login-entry.test.js",
+          ),
+          path.join(
+            installed,
+            "dist/cucumber/scripts/runtime-login-cleanup-deadline.test.js",
           ),
         ],
         {

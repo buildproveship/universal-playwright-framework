@@ -125,4 +125,44 @@ describe("BPSRUN-45 permanent test IDs", () => {
     expect(adoption).toHaveLength(1);
     expect(adoption[0].title).toBe("untagged flow");
   });
+
+  it("preserves https:// URLs when stripping comments and extracts test.describe modifiers, re-exports, and dynamic imports", () => {
+    const testHeader =
+      '    test("navigates", { annotation: { type: "rr-id", description: "url_1" } }, async () => {';
+    const a = extractPlaywrightTestIdentities(
+      "tests/urls.spec.ts",
+      [
+        'export { helper } from "./helper";',
+        'test.describe.parallel("URLs", () => {',
+        '  test.describe.serial.skip("Nested", () => {',
+        testHeader,
+        '      const mod = await import("./lazy"); // trailing comment',
+        "      return `${mod.name}: https://app.example.com/path`; /* block comment */",
+        "    });",
+        "  });",
+        "});",
+      ].join("\n"),
+    );
+    const b = extractPlaywrightTestIdentities(
+      "tests/urls.spec.ts",
+      [
+        'export { helper } from "./helper";',
+        'test.describe.parallel("URLs", () => {',
+        '  test.describe.serial.skip("Nested", () => {',
+        testHeader,
+        '      const mod = await import("./lazy");',
+        "      return `${mod.name}: https://other.example.com/path`;",
+        "    });",
+        "  });",
+        "});",
+      ].join("\n"),
+    );
+    expect(a).toHaveLength(1);
+    expect(a[0].suite).toBe("URLs > Nested");
+    expect(a[0].normalizedSource).toContain("https://app.example.com/path");
+    expect(a[0].normalizedSource).not.toContain("trailing comment");
+    expect(a[0].normalizedSource).not.toContain("block comment");
+    expect(a[0].contentHash).not.toBe(b[0].contentHash);
+    expect(a[0].relativeImports).toEqual(["./helper", "./lazy"]);
+  });
 });

@@ -9,7 +9,7 @@ import {
 
 // Candidate only until independent implementation review explicitly updates it.
 export const IMPORTED_IMPLEMENTATION_REVISION =
-  "1fd3592105b08cfcb4dd1f779bd38568aa1a562c35d803515f28f0b28c721d9f";
+  "8e34ba734dedb67fa05dd006caf119e484c9456ac14e2e7b61f14a11609b4a22";
 export function calculateImportedImplementationRevision(): string {
   const digest = createHash("sha256");
   digest

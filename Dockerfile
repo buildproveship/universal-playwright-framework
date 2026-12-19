@@ -19,6 +19,13 @@ COPY docs/history/approved-login-declared-resources.json ./docs/history/approved
 COPY docker/run.sh ./docker/run.sh
 RUN pnpm run build:cucumber
 
+FROM mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579 AS deps
+
+WORKDIR /app
+RUN npm install -g --ignore-scripts pnpm@12.28.0 && npm cache clean --force
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
+RUN pnpm install --prod --frozen-lockfile --ignore-scripts
+
 FROM mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579 AS runtime
 
 ENV NODE_ENV=production \
@@ -28,7 +35,7 @@ ENV NODE_ENV=production \
 
 WORKDIR /app
 COPY --from=build /app/package.json /app/cucumber.json /app/cucumber-execution.json ./
-COPY --from=build /app/node_modules ./node_modules
+COPY --from=deps /app/node_modules ./node_modules
 COPY --from=build /app/dist/cucumber ./dist/cucumber
 COPY --from=build /app/features ./features
 COPY --from=build /app/fixtures ./fixtures

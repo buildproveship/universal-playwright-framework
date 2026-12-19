@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { sha256Hex } from "./canonical-digest";
 import path from "node:path";
 import {
   AstBuilder,
@@ -280,7 +280,7 @@ export async function validateFeatureFile(
     valid: true,
     featurePath,
     sourceRevision: input.sourceRevision,
-    featureRevision: createHash("sha256").update(file.bytes).digest("hex"),
+    featureRevision: sha256Hex(file.bytes),
     implementationRevision: input.manifest.implementationRevision,
     scenarios,
   };

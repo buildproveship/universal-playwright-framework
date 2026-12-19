@@ -213,4 +213,46 @@ describe("BPSRUN-38 standalone environment config and runner", () => {
       expect(rejected.error.code).toBe("INVALID_REQUEST");
     }
   });
+
+  it("normalizes uppercase hosts and default :80/:443 ports and rejects malformed URLs", async () => {
+    const resolved = resolveEnvironmentConfig(
+      {
+        schemaVersion: 1,
+        defaultEnvironment: "ports",
+        environments: {
+          ports: {
+            baseUrl: "HTTPS://APP.EXAMPLE.TEST:443/home",
+            guardedRoute: {
+              enabled: true,
+              allowedHosts: ["API.EXAMPLE.TEST:443", "HTTP-ONLY.TEST:80"],
+            },
+          },
+        },
+      },
+      "ports",
+    );
+    const { isHostAllowed, createGuardedRouteEvaluator } =
+      await import("../../src/config/v1");
+    expect(
+      isHostAllowed("https://app.example.test/x", resolved.guardedRoute)
+        .allowed,
+    ).toBe(true);
+    expect(
+      isHostAllowed("https://api.example.test:443/x", resolved.guardedRoute)
+        .allowed,
+    ).toBe(true);
+    expect(
+      isHostAllowed("http://http-only.test/x", resolved.guardedRoute).allowed,
+    ).toBe(true);
+    expect(isHostAllowed("http://", resolved.guardedRoute).allowed).toBe(false);
+    expect(isHostAllowed("not-a-url", resolved.guardedRoute).allowed).toBe(
+      false,
+    );
+
+    const evaluator = createGuardedRouteEvaluator(resolved);
+    for (let i = 0; i < 1050; i += 1) {
+      evaluator.checkUrl(`https://blocked.example.net/${String(i)}`);
+    }
+    expect(evaluator.blockedRequests.length).toBeLessThanOrEqual(1000);
+  });
 });

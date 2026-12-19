@@ -39,13 +39,20 @@ export interface StandaloneSuiteResult {
   readonly blockedRequests: readonly string[];
 }
 
+const MAX_BLOCKED_REQUESTS = 1_000;
+
 export function createGuardedRouteEvaluator(environment: ResolvedEnvironment) {
-  const blocked: string[] = [];
+  const blocked = new Set<string>();
+  const recordBlocked = (entry: string): void => {
+    if (blocked.size < MAX_BLOCKED_REQUESTS) {
+      blocked.add(entry);
+    }
+  };
   return {
     checkUrl(url: string): boolean {
       const check = isHostAllowed(url, environment.guardedRoute);
       if (!check.allowed) {
-        blocked.push(url);
+        recordBlocked(url);
       }
       return check.allowed;
     },
@@ -61,16 +68,21 @@ export function createGuardedRouteEvaluator(environment: ResolvedEnvironment) {
     ): Promise<void> {
       const check = isHostAllowed(url, environment.guardedRoute);
       if (!check.allowed) {
-        blocked.push(url);
+        recordBlocked(url);
         await route.abort("blockedbyclient");
         return;
       }
       await settleApprovedRoute(route, (location) => {
-        if (location) {
-          const target = new URL(location, url).href;
-          if (!isHostAllowed(target, environment.guardedRoute).allowed) {
-            blocked.push(target);
-          }
+        if (!location) return;
+        let target: string;
+        try {
+          target = new URL(location, url).href;
+        } catch {
+          recordBlocked(location);
+          return;
+        }
+        if (!isHostAllowed(target, environment.guardedRoute).allowed) {
+          recordBlocked(target);
         }
       });
     },

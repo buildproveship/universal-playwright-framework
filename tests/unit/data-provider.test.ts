@@ -195,4 +195,20 @@ describe("BPSRUN-41 pluggable test-data provider and built-in factories", () => 
     expect(releaseCalls).toBe(1);
     expect(conformance.failures).toContain("Synthetic status explosion");
   });
+
+  it("reports unexpected health() and reserve() throws as conformance failures", async () => {
+    const throwingHealth = {
+      ...createInMemoryProvider(),
+      health: () => Promise.reject(new Error("health boom")),
+      reserve: () => Promise.reject(new Error("reserve boom")),
+    };
+    const conformance = await runTestDataProviderConformance(
+      throwingHealth,
+      sampleContext,
+      { id: "recipe-user", revision: "1" },
+    );
+    expect(conformance.passed).toBe(false);
+    expect(conformance.failures).toContain("health threw: health boom");
+    expect(conformance.failures).toContain("reserve threw: reserve boom");
+  });
 });

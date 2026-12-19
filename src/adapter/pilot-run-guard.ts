@@ -1,5 +1,4 @@
-import { createHash } from "node:crypto";
-import canonicalize from "canonicalize";
+import { digest as canonicalDigest } from "../validation/canonical-digest";
 
 export interface PilotRunOutcome<T> {
   readonly outcome: "completed";
@@ -28,9 +27,11 @@ interface LogicalRunRecord<T> {
 }
 
 function digestRequest(request: unknown): string | undefined {
-  const serialized = canonicalize(request);
-  if (serialized === undefined) return undefined;
-  return createHash("sha256").update(serialized).digest("hex");
+  try {
+    return canonicalDigest(request);
+  } catch {
+    return undefined;
+  }
 }
 
 export class PilotRunCoordinator<T> {
