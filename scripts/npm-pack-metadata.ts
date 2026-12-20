@@ -5,15 +5,22 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+export interface PackedTarballMetadata {
+  readonly name: string;
+  readonly filename: string;
+  readonly integrity?: string;
+  readonly shasum?: string;
+}
+
 /**
- * Returns the single tarball file name from `npm pack --json` stdout.
+ * Returns the single package metadata entry from `npm pack --json` stdout.
  * npm <= 11 prints `[entry]`; npm 12 prints `{ "<package name>": entry }`.
  * Exactly one entry for the expected package is accepted.
  */
-export function packedTarballName(
+export function packedTarballEntry(
   stdout: string,
   expectedName: string,
-): string {
+): PackedTarballMetadata {
   let parsed: unknown;
   try {
     parsed = JSON.parse(stdout);
@@ -54,7 +61,26 @@ export function packedTarballName(
   ) {
     throw new Error("npm pack metadata must name a plain .tgz file name");
   }
-  return filename;
+  return {
+    name: expectedName,
+    filename,
+    ...(typeof entry.integrity === "string"
+      ? { integrity: entry.integrity }
+      : {}),
+    ...(typeof entry.shasum === "string" ? { shasum: entry.shasum } : {}),
+  };
+}
+
+/**
+ * Returns the single tarball file name from `npm pack --json` stdout.
+ * npm <= 11 prints `[entry]`; npm 12 prints `{ "<package name>": entry }`.
+ * Exactly one entry for the expected package is accepted.
+ */
+export function packedTarballName(
+  stdout: string,
+  expectedName: string,
+): string {
+  return packedTarballEntry(stdout, expectedName).filename;
 }
 
 /** Resolves the packed tarball as a regular, non-symlinked file in `destination`. */

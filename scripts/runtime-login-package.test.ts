@@ -10,7 +10,7 @@ import { mkdtemp, readFile, writeFile, lstat, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { resolvePackedTarball } from "./npm-pack-metadata";
+import { packedTarballEntry, resolvePackedTarball } from "./npm-pack-metadata";
 
 const exec = promisify(execFile);
 const root = path.resolve(__dirname, "../../..");
@@ -37,12 +37,10 @@ test(
         packed.stdout,
         "@buildproveship/playwright-framework",
       );
-      const metadata = JSON.parse(packed.stdout) as {
-        filename: string;
-        integrity: string;
-        shasum: string;
-      }[];
-      assert.equal(metadata.length, 1);
+      const metadata = packedTarballEntry(
+        packed.stdout,
+        "@buildproveship/playwright-framework",
+      );
       const sha256 = createHash("sha256")
         .update(await readFile(tarball))
         .digest("hex");
@@ -139,10 +137,10 @@ test(
       process.stdout.write(
         JSON.stringify({
           sourceHead: revision.stdout.trim(),
-          tarball: metadata[0].filename,
+          tarball: metadata.filename,
           sha256,
-          integrity: metadata[0].integrity,
-          shasum: metadata[0].shasum,
+          integrity: metadata.integrity,
+          shasum: metadata.shasum,
           installedCopiesMatch: true,
           consumerTypes: "passed",
           installedTests: 10,

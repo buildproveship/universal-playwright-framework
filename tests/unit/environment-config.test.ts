@@ -244,6 +244,18 @@ describe("BPSRUN-38 standalone environment config and runner", () => {
     expect(
       isHostAllowed("http://http-only.test/x", resolved.guardedRoute).allowed,
     ).toBe(true);
+    expect(
+      isHostAllowed("https://http-only.test/x", resolved.guardedRoute).allowed,
+    ).toBe(false);
+    expect(
+      isHostAllowed("http://api.example.test/x", resolved.guardedRoute).allowed,
+    ).toBe(false);
+    expect(
+      isHostAllowed("https://api.example.test/x", {
+        enabled: true,
+        allowedHosts: [" API.EXAMPLE.TEST:443 "],
+      }).allowed,
+    ).toBe(true);
     expect(isHostAllowed("http://", resolved.guardedRoute).allowed).toBe(false);
     expect(isHostAllowed("not-a-url", resolved.guardedRoute).allowed).toBe(
       false,

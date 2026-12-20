@@ -2,9 +2,20 @@
 // Review status: Not Reviewed
 // Evidence: synthetic
 // Scope: Static contract tests for Dockerfile, .dockerignore, docker/run.sh, cucumber.json, and .github/workflows/docker.yml.
-import { readFileSync, statSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { pruneRunnerDeps } from "../../scripts/prune-runner-deps";
 import { REPOSITORY_ROOT } from "../../src/execution/reviewed-scenarios";
 
 const read = (relativePath: string): string =>
@@ -32,9 +43,115 @@ describe("RRDPLAT-96 Playwright runner image and workflow contracts", () => {
         ),
       );
     }
+    expect(dockerfile).toMatch(/^FROM .+ AS deps$/m);
+    expect(dockerfile).toContain("prune-runner-deps.js /app");
+    expect(dockerfile).toContain(
+      "COPY --from=deps /app/node_modules ./node_modules",
+    );
     expect(dockerfile).toMatch(/^USER pwuser$/m);
     expect(dockerfile).toMatch(/^ENTRYPOINT \["\/app\/docker\/run\.sh"\]$/m);
     expect(dockerfile).not.toMatch(/NODE_AUTH_TOKEN|secret|userconfig/i);
+  });
+
+  it("prunes devDependencies while keeping dependencies, peerDependencies, and hoisted playwright", () => {
+    const root = mkdtempSync(path.join(tmpdir(), "upf-prune-deps-"));
+    try {
+      writeFileSync(
+        path.join(root, "package.json"),
+        JSON.stringify({
+          dependencies: { "prod-pkg": "1.0.0" },
+          peerDependencies: { "@cucumber/cucumber": "^13.0.0" },
+          devDependencies: { eslint: "10.0.0" },
+        }),
+      );
+      const nm = path.join(root, "node_modules");
+      const pnpm = path.join(nm, ".pnpm");
+      const makePkg = (storeDir: string, pkgName: string) => {
+        const dir = path.join(pnpm, storeDir, "node_modules", pkgName);
+        mkdirSync(dir, { recursive: true });
+        writeFileSync(
+          path.join(dir, "package.json"),
+          JSON.stringify({ name: pkgName }),
+        );
+        return dir;
+      };
+      makePkg("prod-pkg@1.0.0", "prod-pkg");
+      makePkg("transitive-pkg@1.0.0", "transitive-pkg");
+      makePkg("@cucumber+cucumber@13.3.0", "@cucumber/cucumber");
+      makePkg("playwright@1.65.1", "playwright");
+      makePkg("eslint@10.0.0", "eslint");
+      makePkg("dev-only-transitive@1.0.0", "dev-only-transitive");
+
+      symlinkSync(
+        "../../transitive-pkg@1.0.0/node_modules/transitive-pkg",
+        path.join(pnpm, "prod-pkg@1.0.0/node_modules/transitive-pkg"),
+      );
+      symlinkSync(
+        "../../dev-only-transitive@1.0.0/node_modules/dev-only-transitive",
+        path.join(pnpm, "eslint@10.0.0/node_modules/dev-only-transitive"),
+      );
+      mkdirSync(path.join(pnpm, "node_modules/.bin"), { recursive: true });
+      symlinkSync(
+        "../eslint@10.0.0/node_modules/eslint",
+        path.join(pnpm, "node_modules/eslint"),
+      );
+      symlinkSync(
+        "../playwright@1.65.1/node_modules/playwright",
+        path.join(pnpm, "node_modules/playwright"),
+      );
+
+      mkdirSync(path.join(nm, "@cucumber"), { recursive: true });
+      mkdirSync(path.join(nm, ".bin"), { recursive: true });
+      symlinkSync(
+        ".pnpm/prod-pkg@1.0.0/node_modules/prod-pkg",
+        path.join(nm, "prod-pkg"),
+      );
+      symlinkSync(
+        "../.pnpm/@cucumber+cucumber@13.3.0/node_modules/@cucumber/cucumber",
+        path.join(nm, "@cucumber/cucumber"),
+      );
+      symlinkSync(
+        ".pnpm/playwright@1.65.1/node_modules/playwright",
+        path.join(nm, "playwright"),
+      );
+      symlinkSync(
+        ".pnpm/eslint@10.0.0/node_modules/eslint",
+        path.join(nm, "eslint"),
+      );
+      symlinkSync(
+        "../.pnpm/@cucumber+cucumber@13.3.0/node_modules/@cucumber/cucumber",
+        path.join(nm, ".bin/cucumber-js"),
+      );
+      symlinkSync(
+        "../.pnpm/eslint@10.0.0/node_modules/eslint",
+        path.join(nm, ".bin/eslint"),
+      );
+
+      const summary = pruneRunnerDeps(root);
+      expect(summary.keptRoots).toEqual([
+        "@cucumber/cucumber",
+        "playwright",
+        "prod-pkg",
+      ]);
+      expect(summary.removedPnpmEntries).toBe(2);
+      expect(existsSync(path.join(pnpm, "prod-pkg@1.0.0"))).toBe(true);
+      expect(existsSync(path.join(pnpm, "transitive-pkg@1.0.0"))).toBe(true);
+      expect(existsSync(path.join(pnpm, "@cucumber+cucumber@13.3.0"))).toBe(
+        true,
+      );
+      expect(existsSync(path.join(pnpm, "playwright@1.65.1"))).toBe(true);
+      expect(existsSync(path.join(pnpm, "eslint@10.0.0"))).toBe(false);
+      expect(existsSync(path.join(pnpm, "dev-only-transitive@1.0.0"))).toBe(
+        false,
+      );
+      expect(existsSync(path.join(nm, "eslint"))).toBe(false);
+      expect(existsSync(path.join(nm, ".bin/eslint"))).toBe(false);
+      expect(existsSync(path.join(nm, ".bin/cucumber-js"))).toBe(true);
+      expect(existsSync(path.join(pnpm, "node_modules/eslint"))).toBe(false);
+      expect(existsSync(path.join(pnpm, "node_modules/playwright"))).toBe(true);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it("ships an executable POSIX entrypoint, safe regression paths, and .dockerignore exclusions", () => {

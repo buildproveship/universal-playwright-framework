@@ -1,11 +1,16 @@
-import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import {
   executeReviewedScenarios,
   makeFixtureInput,
   type ExecutionSummary,
-  type ResourceCleanupStatus,
 } from "../execution";
+import {
+  copyAdapterLifecycle,
+  mapAdapterLifecycle,
+  unavailableExecutionSummary,
+  type AdapterLifecycle,
+  type AdapterSummaryLifecycle,
+} from "./lifecycle";
 import {
   loadReviewedScenarios,
   reviewedFixturePolicy,
@@ -105,10 +110,6 @@ export interface AdapterError {
   readonly message: (typeof messages)[keyof typeof messages];
 }
 
-interface Lifecycle {
-  readonly resourceCleanup: ExecutionSummary["resourceCleanup"];
-  readonly dataRestoration: ExecutionSummary["dataRestoration"];
-}
 export type AdapterResult =
   | {
       readonly version: 1;
@@ -125,18 +126,7 @@ export type AdapterResult =
       readonly approval: AdapterRequest["approval"];
       readonly inputs: AdapterRequest["inputs"];
       readonly report: ExecutionReport;
-      readonly lifecycle: Lifecycle & {
-        readonly attempts: readonly (Lifecycle & {
-          readonly attemptNumber: number;
-          readonly diagnosticReference: string;
-          readonly scenarios: readonly {
-            readonly scenarioId: string;
-            readonly cleanupStatus: ResourceCleanupStatus;
-            readonly cleanupFailures: readonly string[];
-            readonly workerStopped: boolean;
-          }[];
-        })[];
-      };
+      readonly lifecycle: AdapterSummaryLifecycle;
     };
 
 function reject(code: AdapterError["code"]): AdapterResult {
@@ -155,17 +145,8 @@ function sameReferences(
   return Object.keys(left).every((key) => left[key] === right[key]);
 }
 
-export function adapterLifecycle(summary: Lifecycle): Lifecycle {
-  return {
-    resourceCleanup: {
-      status: summary.resourceCleanup.status,
-      failures: [...summary.resourceCleanup.failures],
-      browserProcessStopped: summary.resourceCleanup.browserProcessStopped,
-      blockedTargetRequestCount:
-        summary.resourceCleanup.blockedTargetRequestCount,
-    },
-    dataRestoration: { ...summary.dataRestoration },
-  };
+export function adapterLifecycle(summary: AdapterLifecycle): AdapterLifecycle {
+  return copyAdapterLifecycle(summary);
 }
 
 export async function executeAdapter(
@@ -234,21 +215,7 @@ export async function executeAdapter(
       signal,
     });
   } catch {
-    // An unexpected engine failure provides no proof of completed cleanup.
-    summary = {
-      diagnosticReference: randomUUID(),
-      status: "incomplete",
-      resourceCleanup: {
-        status: "unknown",
-        failures: ["execution-evidence-unavailable"],
-        browserProcessStopped: null,
-        blockedTargetRequestCount: 0,
-      },
-      dataRestoration: { status: "unknown", operationPerformed: false },
-      scenarios: [],
-      attempts: [],
-      attemptCount: 0,
-    };
+    summary = unavailableExecutionSummary();
   }
   return {
     version: 1,
@@ -259,19 +226,6 @@ export async function executeAdapter(
     approval: request.approval,
     inputs: request.inputs,
     report: createExecutionReport(summary),
-    lifecycle: {
-      ...adapterLifecycle(summary),
-      attempts: summary.attempts.map((attempt) => ({
-        ...adapterLifecycle(attempt),
-        attemptNumber: attempt.attemptNumber,
-        diagnosticReference: attempt.diagnosticReference,
-        scenarios: attempt.scenarios.map((scenario) => ({
-          scenarioId: scenario.scenarioId,
-          cleanupStatus: scenario.cleanupStatus,
-          cleanupFailures: [...scenario.cleanupFailures],
-          workerStopped: scenario.workerStopped,
-        })),
-      })),
-    },
+    lifecycle: mapAdapterLifecycle(summary),
   };
 }

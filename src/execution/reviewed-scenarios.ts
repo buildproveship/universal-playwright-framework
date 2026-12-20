@@ -27,7 +27,7 @@ export const REVIEWED_SOURCE_REVISION = "rr207-synthetic-source-2";
 const REVIEWED_FEATURE_REVISION =
   "8abf6f3bbe87011a681f2a6468e27004b133967fa1ea98bcc60debbbe7c7e41f";
 export const REVIEWED_IMPLEMENTATION_REVISION =
-  "85205be893c751935bbc1d6199cc52e1913528e42d1a2f5a2b9af738fe378ad9";
+  "4dcb3d31039b727bedb648f234fa928c8fb0759f31f515711cfe3b93ef34facd";
 
 const stepManifest: ReviewedStepManifest = {
   implementationRevision: REVIEWED_IMPLEMENTATION_REVISION,
@@ -185,6 +185,7 @@ export function calculateReviewedImplementationRevision(): string {
   for (const relativePath of [
     "cucumber-execution.json",
     "tsconfig.cucumber.json",
+    "src/adapter/lifecycle.ts",
     "src/adapter/v1.ts",
     "src/adapter/v2.ts",
     "src/adapter/v2-schemas.ts",
@@ -194,6 +195,7 @@ export function calculateReviewedImplementationRevision(): string {
     "dist/cucumber/src/adapter/v2-schemas.js",
     "dist/cucumber/src/adapter/v2-report-schemas.js",
     "dist/cucumber/src/adapter/v2-validation.js",
+    "dist/cucumber/src/adapter/lifecycle.js",
     "dist/cucumber/src/adapter/v1.js",
     "src/execution/index.ts",
     "src/execution/types.ts",
