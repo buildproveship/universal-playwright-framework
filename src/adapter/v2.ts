@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import { executeReviewedScenarios, type ExecutionSummary } from "../execution";
@@ -7,7 +6,7 @@ import {
   reviewedFixturePolicy,
 } from "../execution/reviewed-scenarios";
 import { createExecutionReport } from "../reporting";
-import { adapterLifecycle } from "./v1";
+import { mapAdapterLifecycle, unavailableExecutionSummary } from "./lifecycle";
 import {
   v2AcceptedSchema,
   type OwnedLocalDiagnosticEnvelope,
@@ -136,20 +135,7 @@ async function executeOwnedLocalAdapterInternal(
       signal,
     });
   } catch {
-    summary = {
-      diagnosticReference: randomUUID(),
-      status: "incomplete",
-      resourceCleanup: {
-        status: "unknown",
-        failures: ["execution-evidence-unavailable"],
-        browserProcessStopped: null,
-        blockedTargetRequestCount: 0,
-      },
-      dataRestoration: { status: "unknown", operationPerformed: false },
-      scenarios: [],
-      attempts: [],
-      attemptCount: 0,
-    };
+    summary = unavailableExecutionSummary();
   }
   if (isAuthorizationDenied()) return reject("INVALID_CONTEXT");
   // A failure without a failed business step is operationally incomplete at
@@ -191,20 +177,7 @@ async function executeOwnedLocalAdapterInternal(
     approval: request.approval,
     inputs: request.inputs,
     report: createExecutionReport(summary),
-    lifecycle: {
-      ...adapterLifecycle(summary),
-      attempts: summary.attempts.map((attempt) => ({
-        ...adapterLifecycle(attempt),
-        attemptNumber: attempt.attemptNumber,
-        diagnosticReference: attempt.diagnosticReference,
-        scenarios: attempt.scenarios.map((scenario) => ({
-          scenarioId: scenario.scenarioId,
-          cleanupStatus: scenario.cleanupStatus,
-          cleanupFailures: [...scenario.cleanupFailures],
-          workerStopped: scenario.workerStopped,
-        })),
-      })),
-    },
+    lifecycle: mapAdapterLifecycle(summary),
   };
   if (!validateOwnedLocalEvidence(request, result)) {
     throw new Error("Owned local evidence unavailable");
