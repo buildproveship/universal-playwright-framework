@@ -13,7 +13,7 @@ concurrency:
 jobs:
   browser:
     name: nightly / browser suites
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, linux, ARM64, bps-ci-arm64]
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -55,7 +55,12 @@ jobs:
         if: steps.gate.outputs.skip != 'true'
       - name: Install Playwright Chromium
         if: steps.gate.outputs.skip != 'true'
-        run: pnpm exec playwright install --with-deps chromium
+        run: |
+          if [ "$(id -u)" -eq 0 ] || { command -v sudo >/dev/null 2>&1 && sudo -n true >/dev/null 2>&1; }; then
+            pnpm exec playwright install --with-deps chromium
+          else
+            pnpm exec playwright install chromium
+          fi
       - name: Verify review pins and run browser suites
         if: steps.gate.outputs.skip != 'true'
         run: |
